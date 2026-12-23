@@ -36,7 +36,7 @@ module tb_core_f18a;
   reg [15:0] cap [0:3][0:480*640-1];
   integer fx = 0, fy = -1, slot = 0, fcount = 0;
   reg fb_d = 1, fv_d = 1;
-  wire [15:0] f565 = {dut.f18a_red, dut.f18a_red[0], dut.f18a_grn, dut.f18a_grn[0:1], dut.f18a_blu, dut.f18a_blu[0]};
+  wire [15:0] f565 = {dut.f18a_red, dut.f18a_red[3], dut.f18a_grn, dut.f18a_grn[3:2], dut.f18a_blu, dut.f18a_blu[3]};
   always @(posedge cpu_clk) if (dut.f18a_ce && dut.f18a_sel) begin
     if (!dut.f18a_blank && fb_d) begin fx = 0; fy = fy + 1; end
     if (!dut.f18a_blank) begin

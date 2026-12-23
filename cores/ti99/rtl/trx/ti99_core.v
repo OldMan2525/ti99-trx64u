@@ -124,7 +124,7 @@ module ti99_core (
     reg         f18a_sel = 1'b0;
     always @(posedge sys_clk) if (rst_q) f18a_sel <= cfg_s2[5];
     wire        f18a_ce, f18a_blank, f18a_hsync, f18a_vsync;
-    wire [0:3]  f18a_red, f18a_grn, f18a_blu;
+    wire [3:0]  f18a_red, f18a_grn, f18a_blu;       // descending (bit 3 = MSB): the host's tools/rtl_check.py does not read a select of an ascending range
     wire        vdp_clk_en, vdp_hsync, vdp_vsync, vdp_cburst, vdp_color_en, vdp_extvideo;
     wire [0:3]  vdp_color;
     wire [0:15] audio_out;
@@ -229,7 +229,7 @@ module ti99_core (
         if (f18a_vsync && !fsv_d) fvb_reg <= 1'b1;
         else if (!f18a_blank)     fvb_reg <= 1'b0;
     end
-    wire [15:0] f18a_rgb = {f18a_red, f18a_red[0], f18a_grn, f18a_grn[0:1], f18a_blu, f18a_blu[0]};
+    wire [15:0] f18a_rgb = {f18a_red, f18a_red[3], f18a_grn, f18a_grn[3:2], f18a_blu, f18a_blu[3]};
     ti99_pixw #(.COLS(640), .LINES(480), .X0(0), .Y0(0), .OVERLAY(0), .DIRECT(1)) pixw_f18a (
         .sys_clk(cpu_clk), .sys_rst(f18a_rst_s[1] | ~f18a_sel_s[1]), .ce_pix(f18a_ce & f18a_sel_s[1]), .colour(4'h0), .rgb(f18a_rgb), .hblank(f18a_blank), .vblank(fvb_reg & f18a_blank),
         .dbgw(128'd0),

@@ -27,6 +27,9 @@
 // are asked for into line RAM A (the first line) and B (the second line of a pair), pair L+1 mod 2; the output reads A and B at the same
 // address every clock, so no word is held. Format 1 (RGB565) and, since T259 D30, format 2 (32 bit {x, R, G, B}, the A1200's frame buffer) are
 // shown; another format leaves the port black, as does a line of more than 2^AW words.
+// TI-99/4A (this copy only, 2026-12-23): the F18A's 640 x 480 picture holds every line of the machine twice. The fit above averaged lines of two DIFFERENT machine lines in half of its 224 rows
+// (fuzzy text on a 1702). It goes out as its 240 even lines, 1:1 and not averaged, as the TMS9918A's 280 x 240. `dbl` below: 640 x 480 AND a buffer at or above 0x01000000 (the core's DDR2
+// window); the application's own buffers (its menu is 640 x 480 too when HDMI runs 480p) lie below that and keep the fit. sim/run_avscan.sh compares this file with the host's.
 module av_rgb #(
     parameter PORT = 1,                 // 1: av_port inside (r_o ... fb); 0: its inputs on x_* (the core's top owns the port)
     parameter AW   = 7,                 // T259 D30: a line RAM pair holds 2^AW words of 128 bit (a source line of up to 8 x 2^AW pixels in format 1, 4 x 2^AW in format 2);
@@ -137,8 +140,11 @@ module av_rgb #(
     wire [7:0]  n_new  = fmt2_c ? c_w[9:2] + {7'd0, c_w[1:0] != 2'd0} : {1'b0, c_w[9:3]} + {7'd0, c_w[2:0] != 3'd0};
     wire        n_fits = ((n_new - 8'd1) >> AW) == 8'd0;        // the line (n_new >= 1 words) fits the RAM pair: its last word is word n_new - 1 < 2^AW
     wire [10:0] act_x = {2'b00, ACT};
-    wire        two_n = c_h > act_x + {2'b00, ACT[8:2]};        // taller than 1.25 x the window: two lines into one
-    wire [10:0] hs_n  = two_n ? {1'b0, c_h[10:1]} : c_h;
+    wire        dbl   = c_w == 10'd640 && c_h == 11'd480 && c_show[26:24] != 3'd0;      // the F18A's picture: every second line, 1:1
+    wire [10:0] h_e   = dbl ? 11'd240 : c_h;                    // the source's lines and the bytes from one to the next, as the vertical rule and the requests take them
+    wire [15:0] st_e  = dbl ? {c_stride[14:0], 1'b0} : c_stride;
+    wire        two_n = h_e > act_x + {2'b00, ACT[8:2]};        // taller than 1.25 x the window: two lines into one
+    wire [10:0] hs_n  = two_n ? {1'b0, h_e[10:1]} : h_e;
     wire        crop  = hs_n > act_x;
     wire [10:0] over  = hs_n - act_x;
     wire [8:0]  FIT   = s60 ? 9'd224 : 9'd272;               // T259 D23: rows a TV shows (the 60 Hz menu lost its top and foot bars)
@@ -153,8 +159,8 @@ module av_rgb #(
         f_rows <= fit_n ? FIT : crop ? ACT : hs_n[8:0];
         f_top  <= fit_n ? (ACT - FIT) >> 1 : crop ? 9'd0 : (ACT - hs_n[8:0]) >> 1;
         f_src0 <= (crop && !two_n) ? {1'b0, over[10:1]} : 11'd0;
-        f_h    <= c_h;
-        f_stride <= c_stride;
+        f_h    <= h_e;
+        f_stride <= st_e;
         f_show <= c_show;
     end
 

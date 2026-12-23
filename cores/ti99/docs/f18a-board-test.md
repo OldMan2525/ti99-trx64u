@@ -23,8 +23,9 @@ Steps (write down what you see after each; "ok" is enough):
    TMS9918A and reset (five switches in a row, each with a reset). After each reset the picture of the chosen chip must be there within a second or two. A black or stuck picture, a picture of the
    other chip, or a flash of garbage lines after a switch is a failure; say after which switch. Do one of the switches while a program draws a lot (Riptide DX running) and one at the title screen.
 8. With the F18A chosen, change Video system (NTSC / PAL): the HDMI picture rate changes, the picture stays the F18A's.
-9. The A/V port (analogue out, a TV or a capture device): with the TMS9918A chosen, the picture as in 0.3.3. Then with the F18A chosen: the same title screen, fitted by the port into its raster
-   (the F18A's 640 x 480 is shown in the port's 224 rows at 60 Hz, so it looks lower and wider than on HDMI). Say whether the picture is steady and the colours and the border are right.
+9. The A/V port (analogue out, a TV or a capture device): with the TMS9918A chosen, the picture as in 0.3.3. Then with the F18A chosen: the same title screen, as sharp as the
+   TMS9918A's (every line of the machine once, 240 lines; a TV hides the outermost border lines and most of the version banner). Say whether the text is sharp, the picture steady and the colours
+   right. Open the core menu with the F18A chosen, also with HDMI at 480p: the menu on the A/V port is whole, top and bottom.
 10. Sound, keyboard and joystick work as in step 1 (the F18A touches the video path only).
 
 What to send back: the steps with ok or a sentence, the program names, and for a failure a photo of the screen and the core menu's report page. The report page's "VDP address" is the

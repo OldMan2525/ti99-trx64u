@@ -1,7 +1,6 @@
 id           = "ti99"
 name         = "TI-99/4A"
-version      = "0.3.4"
-contract     = 2
+version      = "0.3.7"
 app          = "blueprint"     # the generic core application; the core's own app is linked from cores/ti99/app/sdk.toml (cores/ti99/app/lib/ti99.cc, T280)
 order        = 23              # provisional (coordinator, 2026-12-03): ColecoVision 22, TI-99/4A 23, Defender 24; Alex decides
 delivery     = "cfw"           # a LARGE core (T284, issue #321: the DFX cores move before 0.4.x): this file is the only descriptor, cores/ti99/mono/build_mono.tcl, lane large-ti99

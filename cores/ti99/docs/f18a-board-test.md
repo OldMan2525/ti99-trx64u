@@ -1,6 +1,6 @@
 # F18A: board test
 
-A C64 Ultimate or U64 Elite II with host 0.3.3 or later, the ROMs in `/cores/ti99/roms/` as in the README, `ti99.cor` (0.3.4) copied over the old one in `/SD/cores/`. Done so far
+A C64 Ultimate or U64 Elite II with host 0.3.7 or later, the ROMs in `/cores/ti99/roms/` as in the README, `ti99.cor` (0.3.7; the core menu shows the version, an older one means the old file was started) copied over the old one in `/SD/cores/`. Done so far
 (C64 Ultimate, 2026-12-23): TI BASIC with the F18A and a loop over the 15 screen colours. The steps below are still open. Free programs (found by search, not opened by us; check the licence on each page):
 - Riptide DX, a 16 KB cartridge with a TMS9918A mode and F18A day and dusk modes: https://github.com/jakeharvey/riptide-dx
 - the F18A demos disk and the register documents in the AtariAge thread "F18A programming, info, and resources": https://forums.atariage.com/topic/207586-f18a-programming-info-and-resources

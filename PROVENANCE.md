@@ -5,14 +5,17 @@
 | `cores/ti99/rtl/src` | [zeldin/Mega99](https://github.com/zeldin/Mega99) commit `82ce2157f62688eb0cd58332b52eba0eeed77538`; changes in `cores/ti99/rtl/mega99-trims.patch`, per-file sha256 in `cores/ti99/rtl/NOTICE` | LGPL-3.0 |
 | `cores/ti99` (rtl/trx, app, sim, mono, tools, layer2) | the TI-99/4A port by OldMan2525 in his fork of TRX64U-MultiCore, branch `ti99-peripherals` commit `aad4aecb` (test build 5), moved onto host tag `v0.3.3` (`4bcf94c0`) | GPL-3.0-or-later |
 | `cores/ti99/rtl/src/f18a` | [dnotq/f18a](https://github.com/dnotq/f18a) commit `431896319fb64fa1b42811222f7a19c9b594669b` (V1.9, Matthew Hagerty); changes in `cores/ti99/rtl/f18a-changes.patch`, licence `cores/ti99/rtl/src/f18a/LICENSE-F18A.txt`, description in `cores/ti99/rtl/NOTICE` | BSD-3-Clause |
-| `cores/ti99/mono/host` | TRX64U-MultiCore `cores/vc20/mono/host` (release v0.3.2, identical in v0.3.3), edits listed in its `FROM` | GPL-3.0-or-later (host project) |
+| `cores/ti99/mono/host` | TRX64U-MultiCore `cores/vc20/mono/host` (release v0.3.2, identical in v0.3.3 and v0.3.7), edits listed in its `FROM` | GPL-3.0-or-later (host project) |
 
 Changes for v0.3.3: `cores/ti99/tools/register_ti99.py` (registers the large core in a v0.3.3 tree); the app's unit tests merged with v0.3.3's
 (Power cycle / Power off in F8, T305) and their goldens regenerated; `mono/core.toml` version 0.3.3.
 
-Changes for 0.3.4 (the F18A, Jondalar/TRX64U-MultiCore#442): `cores/ti99/rtl/src/f18a` (the F18A), `rtl/trx/ti99_f18a.v` (the bridge, ours), `ti99_pixw.v` / `ti99_core.v` / `mainboard.v`
+Changes for 0.3.7: the overlay moved from host v0.3.3 to v0.3.7 (d33b827f, SDK 0.7.2): `register_ti99.py` for that tree, `mono/core.toml` without `contract`, `app/sdk.toml` without the block `partition`, the app's
+tests follow the host's (`menu_build`, `screensvc.cc`; no `ti99_romreq`, the host has no table rows of this core any more). The version is the host's, as README.md "Versioning" says; the F18A was prepared as 0.3.4.
+
+Changes for the F18A (Jondalar/TRX64U-MultiCore#442): `cores/ti99/rtl/src/f18a` (the F18A), `rtl/trx/ti99_f18a.v` (the bridge, ours), `ti99_pixw.v` / `ti99_core.v` / `mainboard.v`
 (the second picture writer, the chip choice, the chip's ports), `tms9918_vdp.v` (sprite task written inline), the app's Video chip setting, the benches in `cores/ti99/sim`;
-`cores/ti99/mono/core.toml` version 0.3.4. `mega99-trims.patch` is regenerated against Mega99 `82ce2157f62688eb0cd58332b52eba0eeed77538`.
+`mega99-trims.patch` is regenerated against Mega99 `82ce2157f62688eb0cd58332b52eba0eeed77538`.
 
 ## F18A files: sha256 of the original (dnotq/f18a `431896319fb64fa1b42811222f7a19c9b594669b`, line ends as in the clone: CRLF) and of the file as vendored
 

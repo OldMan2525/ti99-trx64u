@@ -48,8 +48,9 @@ The F18A is Matthew Hagerty's enhanced replacement for the TMS9918A video chip. 
   F18A's own power-on banner (version text, top left) shows for about six seconds after every reset (the banner of the original, unchanged).
 - **Limits with the F18A.** The still picture of Freeze and of the overlay shows an old buffer of the picture ring (the SDK cannot be told which buffer the F18A's picture is in; docs/f18a.md section 8,
   item 9). The A/V port shows the same 640x480 picture, fitted by the host's scan-out into its 224 or 272 rows. The core menu's report page shows the TMS9918A's VDP address, which does not move with the F18A.
-- **Not tried on a board.** The F18A is checked in simulation only (docs/f18a.md sections 6 to 9): the picture on a screen, the switch between the chips on the machine, Freeze and the A/V port are on the board test
-  list, `cores/ti99/docs/f18a-board-test.md`.
+  Freeze stops the CPU but not the F18A: a GPU program that is running goes on and can change the picture and the video memory while the machine is frozen.
+- **Tested so far.** A first test on a C64 Ultimate (2026-12-23): TI BASIC runs with the F18A and all 15 screen colours are right. The rest is checked in simulation (docs/f18a.md sections 6 to 9); games, F18A
+  software, the switch between the chips, Freeze and the A/V port are on the board test list, `cores/ti99/docs/f18a-board-test.md`.
 
 ## Building
 This repository is an overlay, not a full checkout. You need a [TRX64U-MultiCore](https://github.com/Jondalar/TRX64U-MultiCore) checkout at tag

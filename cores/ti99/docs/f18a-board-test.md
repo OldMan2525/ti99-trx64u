@@ -1,7 +1,7 @@
 # F18A: board test
 
-A C64 Ultimate or U64 Elite II with host 0.3.3 or later, the ROMs in `/cores/ti99/roms/` as in the README, `ti99.cor` (0.3.4) copied over the old one in `/SD/cores/`. Nothing here has been
-tried on a board yet. Free programs (found by search, not opened by us; check the licence on each page):
+A C64 Ultimate or U64 Elite II with host 0.3.3 or later, the ROMs in `/cores/ti99/roms/` as in the README, `ti99.cor` (0.3.4) copied over the old one in `/SD/cores/`. Done so far
+(C64 Ultimate, 2026-12-23): TI BASIC with the F18A and a loop over the 15 screen colours. The steps below are still open. Free programs (found by search, not opened by us; check the licence on each page):
 - Riptide DX, a 16 KB cartridge with a TMS9918A mode and F18A day and dusk modes: https://github.com/jakeharvey/riptide-dx
 - the F18A demos disk and the register documents in the AtariAge thread "F18A programming, info, and resources": https://forums.atariage.com/topic/207586-f18a-programming-info-and-resources
 - F18A Karts: https://forums.atariage.com/topic/365566-f18a-karts-demo (source: Rasmus-M/f18a-karts on GitHub)
@@ -14,7 +14,7 @@ Steps (write down what you see after each; "ok" is enough):
 3. Open and close the core menu, change Scale (Integer, Fit, Fill): the picture comes back every time, no stripe, no frame stuck. For up to a hundredth of a second after the menu closes the
    picture may be an older frame.
 4. Freeze, as you use it with the other cores. **Expected with the F18A: the still picture behind the overlay may be an old frame or a frame that is being drawn**
-   (docs/f18a.md section 8, item 9). Say what you see (the current screen, an earlier one, a picture torn in two), then release Freeze: the picture must be live again.
+   (docs/f18a.md section 8, item 9). Freeze stops the CPU, not the F18A: a running GPU program goes on. Say what you see (the current screen, an earlier one, a picture torn in two), then release Freeze: the picture must be live again.
 5. Insert the cartridge Riptide DX and reset. Play a few seconds with the joystick: the picture moves smoothly, no tearing, no flicker of the sprites (more than four sprites on a line
    are only drawn when the program raises the limit with register 30).
 6. Start a program of the demos disk (mount the `.dsk` as DSK1, load it as its readme says): scrolling, the second tile layer, the 80 column screen and the enhanced colours

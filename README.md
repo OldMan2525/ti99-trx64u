@@ -41,8 +41,9 @@ The F18A is Matthew Hagerty's enhanced replacement for the TMS9918A video chip. 
   reset (Reset, Reload ROMs, loading a cartridge that resets). The TMS9918A stays the default. With it the machine does what 0.3.3 does (the TMS9918A's logic is the same
   netlist, the F18A is held in reset). The F18A is in the bitstream whichever chip is chosen, and that costs 3,052 LUTs (17,731 to 20,783 of 32,600), 9 block RAM tiles (68 of 75, 7 left)
   and the worst setup slack went from 0.137 to 0.160 ns (docs/f18a.md, section 6).
-- **Four sprites on a line until the program says otherwise.** As the TMS9918A does, the F18A shows four sprites on a line and sets the fifth-sprite flag until a program raises
-  the limit by writing register 30 (up to 32).
+- **Up to 32 sprites on a line.** The F18A board's factory setting (jumper USR1 on), which F18A programs may count on: all sprites of a line are shown, in programs for the TMS9918A too,
+  and the fifth-sprite flag is still set as the TMS9918A sets it. A program can set a lower limit with register 30.
+- **A reset brings the default colours back**, whatever palette the program before it had loaded (the original board keeps the palette until it is switched off).
 - **Not supported.** The F18A's SPI flash is not there (its reads return zeros; the flash updater tools and anything that boots from that flash do not work); the
   "simulated scan lines" option is off; the F18A keeps its own 59.97 Hz raster and does not follow the Video system setting (NTSC / PAL changes the HDMI rate only); the
   F18A's own power-on banner (version text, top left) shows for about six seconds after every reset (the banner of the original, unchanged).

@@ -56,6 +56,7 @@ use ieee.std_logic_unsigned.all;
 entity f18a_color is
    port (
       clk         : in std_logic;
+      rst_n       : in std_logic;                     -- TRX64: a reset reloads the palette
       ce_vga     : in std_logic;
       we1         : in std_logic;
       addr1       : in std_logic_vector(0 to 5);
@@ -78,7 +79,7 @@ architecture rtl of f18a_color is
 
    -- 64 palette registers of 12 bit color.
    type colram_t is array (0 to 63) of std_logic_vector(0 to 11);
-   signal colram : colram_t :=
+   constant PALETTE_INIT : colram_t :=
    (
    -- Palette 0, original 9918A NTSC color approximations
    x"000", --  0 Transparent
@@ -153,6 +154,19 @@ architecture rtl of f18a_color is
    x"FFF"  -- 15 >FFFFFF (255 255 255) white
    );
 
+   signal colram        : colram_t := PALETTE_INIT;
+
+   -- TRX64: the palette is reloaded with its power-on colors by a reset, one
+   -- entry a clock through the CPU / GPU write port, starting when the reset
+   -- begins.  It takes 64 clocks, also if the reset is shorter than that; the
+   -- F18A is locked and its GPU idle then, so nothing else writes.
+   signal rst_n_r       : std_logic := '1';
+   signal load_en       : std_logic := '0';
+   signal load_addr     : unsigned(0 to 5) := (others => '0');
+   signal wr_en         : std_logic;
+   signal wr_addr       : std_logic_vector(0 to 5);
+   signal wr_data       : std_logic_vector(0 to 11);
+
    signal addr2         : std_logic_vector(0 to 5);
    signal addr2_next    : std_logic_vector(0 to 5);
    signal dout2         : std_logic_vector(0 to 11);
@@ -166,12 +180,32 @@ begin
    process (clk)
    begin
       if rising_edge(clk) then
-         if we1 = '1' then
-            colram(to_integer(unsigned(addr1))) <= din;
+         rst_n_r <= rst_n;
+         if rst_n = '0' and rst_n_r = '1' then
+            load_en <= '1';
+            load_addr <= (others => '0');
+         elsif load_en = '1' then
+            load_addr <= load_addr + 1;
+            if load_addr = 63 then
+               load_en <= '0';
+            end if;
+         end if;
+      end if;
+   end process;
+
+   wr_en   <= we1 or load_en;
+   wr_addr <= std_logic_vector(load_addr) when load_en = '1' else addr1;
+   wr_data <= PALETTE_INIT(to_integer(load_addr)) when load_en = '1' else din;
+
+   process (clk)
+   begin
+      if rising_edge(clk) then
+         if wr_en = '1' then
+            colram(to_integer(unsigned(wr_addr))) <= wr_data;
          end if;
 
          -- to the GPU! :-)
-         dout1_reg <= colram(to_integer(unsigned(addr1)));
+         dout1_reg <= colram(to_integer(unsigned(wr_addr)));
       end if;
    end process;
 

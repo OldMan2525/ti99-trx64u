@@ -16,10 +16,12 @@ Steps (write down what you see after each; "ok" is enough):
    picture may be an older frame.
 4. Freeze, as you use it with the other cores. **Expected with the F18A: the still picture behind the overlay may be an old frame or a frame that is being drawn**
    (docs/f18a.md section 8, item 9). Freeze stops the CPU, not the F18A: a running GPU program goes on. Say what you see (the current screen, an earlier one, a picture torn in two), then release Freeze: the picture must be live again.
-5. Insert the cartridge Riptide DX and reset. Play a few seconds with the joystick: the picture moves smoothly, no tearing, no flicker of the sprites (more than four sprites on a line
-   are only drawn when the program raises the limit with register 30).
+5. Insert the cartridge Riptide DX and reset. Play a few seconds with the joystick: the picture moves smoothly, no tearing, no flicker of the sprites (up to 32 on a line
+   are drawn unless the program sets a lower limit with register 30).
 6. Start a program of the demos disk (mount the `.dsk` as DSK1, load it as its readme says): scrolling, the second tile layer, the 80 column screen and the enhanced colours
    each come up as the demo describes. Say which demo, and what looks wrong if anything.
+   Then the F18A Zaxxon demo (issue #5): objects stay whole when several are on the same lines, no tile or sprite flickers. After a program that changes the palette, core menu, **Reset**
+   (issue #4): the title screen has its normal colours (black text on cyan).
 7. The switch between the chips. Set Video chip back to TMS9918A, reset: the 280 x 240 picture again, the same title screen as in step 1. Then F18A and reset, TMS9918A and reset, F18A and reset,
    TMS9918A and reset (five switches in a row, each with a reset). After each reset the picture of the chosen chip must be there within a second or two. A black or stuck picture, a picture of the
    other chip, or a flash of garbage lines after a switch is a failure; say after which switch. Do one of the switches while a program draws a lot (Riptide DX running) and one at the title screen.

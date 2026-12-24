@@ -514,6 +514,7 @@ begin
    inst_color : entity work.f18a_color
    port map (
       clk            => clk_100m0_i,
+      rst_n          => reset_n_r,
       ce_vga         => ce_25m0_i,
       we1            => col_we_s,
       addr1          => col_addr_cpu_s,

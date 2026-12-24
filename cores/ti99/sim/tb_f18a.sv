@@ -3,6 +3,7 @@
 // (sim/f18a_netlist.sh). Ops, one a line:  W m xx | R m | GAP n | DUMP name | WAITUS n | RESET | RESETMID n | WAITINT us | NOTE text | WRN m xx n
 //   W / R   a CPU access (m = the mode line: 1 register/address port, 0 data port)       GAP   sys_clk cycles the CPU waits between accesses (default 40)
 //   DUMP    the next complete frame of each chip -> <dir>/<name>.f18a (640 x 480 RGB444, hex rows) and <name>.tms (the VDP's colour indices, hex rows, the active area)
+//   DUMPT   as DUMP, while the CPU writes 55 to the F18A's data port all the time (every 40 sys_clk cycles; the scenario sets VR48 = 0 and an address nothing shows)
 //   RESET   both chips reset (10 sys_clk)        RESETMID n   a write on the F18A, the reset n sys_clk cycles into it (the CPU in reset drops the access with it)
 //   RESETACC n k   as RESETMID n with a reset of 2 cycles, then k cycles after it a status read on the F18A alone; it reports whether the bridge answered before the F18A had executed it (early) and whether it answered at all
 //   SHOWINT prints the interrupt lines of both chips (after 4 sys_clk cycles)
@@ -186,10 +187,13 @@ module tb_f18a;
         else if (op == "RESETACC") begin rc = $sscanf(line, "RESETACC %d %d", n, m); racc(n, m); end
         else if (op == "SHOWINT") begin repeat (4) @(posedge sys_clk); $display("INTLINE f18a=%0d tms=%0d", ipend, tipend); end
         else if (op == "NOTE") begin $write("%0s", line); end
-        else if (op == "DUMP") begin
-          rc = $sscanf(line, "DUMP %s", name);
+        else if (op == "DUMP" || op == "DUMPT") begin
+          rc = $sscanf(line, "%s %s", op, name);
           fcap = 1; fstart = 0; fdone = 0; tcap = 1; tstart = 0; tdone = 0;
-          while (!(fdone && tdone)) @(posedge sys_clk);
+          while (!(fdone && tdone)) begin
+            @(posedge sys_clk);
+            if (op == "DUMPT") begin f_acc(1'b1, 1'b0, 8'h55, fq); repeat (40) @(posedge sys_clk); end
+          end
           $swrite(path, "%0s/%0s.f18a", outdir, name); ff = $fopen(path, "w");
           $fdisplay(ff, "%0d %0d", 640, 480);
           for (k = 0; k < 480; k = k + 1) begin for (i = 0; i < 640; i = i + 1) $fwrite(ff, "%03x", fimg[k * 640 + i]); $fwrite(ff, "\n"); end

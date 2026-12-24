@@ -112,7 +112,7 @@ module ti99_f18a #(
         .clk_100m0_i(f18a_clk), .ce_25m0_i(f18a_ce),
         .reset_n_i(reset_n), .mode_i(mode_l), .csw_n_i(csw_n), .csr_n_i(csr_n), .int_n_o(int_n), .cd_i(cd_l), .cd_o(cd_o), .cpu_done_o(cpu_done), .cpu_idle_o(cpu_idle),
         .blank_o(blank), .hsync_o(hsync), .vsync_o(vsync), .red_o(red), .grn_o(grn), .blu_o(blu),
-        .sprite_max_i(1'b1), .scanlines_i(1'b0),                // 4 sprites a line until the program says otherwise (VR30), no simulated scan lines
+        .sprite_max_i(1'b0), .scanlines_i(1'b0),                // the F18A board's default (USR1 jumper on): 32 sprites a line until the program says otherwise (VR30); no simulated scan lines
         .spi_clk_o(), .spi_cs_o(), .spi_mosi_o(), .spi_miso_i(1'b0)   // no flash behind the GPU
     );
 endmodule

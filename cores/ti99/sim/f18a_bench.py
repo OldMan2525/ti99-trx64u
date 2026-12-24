@@ -98,7 +98,11 @@ def multicolor(s):
     s.vram(0x0800, [ (1 + a % 15) * 16 + 1 + b % 15 for a, b in zip(rnd(6, 1536), rnd(7, 1536))]); s.vram(0x1400, [ (i // 32) * 32 + (i % 32) for i in range(768)])
     shots(s, "multicolor")
 
+def limit4(s):   # the F18A's default is 32 sprites on a line; the lock comparison is against a TMS9918A, so VR30 = 4 and then locked again. The TMS9918A takes the writes as VR1 and VR6: before common()
+    unlock(s); s.reg(30, 4); s.reg(57, 0)
+
 def sprites(s, name, r1, count, seed, ys=None):
+    limit4(s)
     common(s, 0x00, r1, 0x05, 0x80, 0x01, 0x36, 0x03, 0x04)
     s.vram(0x0800, rnd(8, 2048)); s.vram(0x2000, colours(9, 32)); s.vram(0x1400, [(i * 5) % 256 for i in range(768)])
     s.vram(0x1800, rnd(seed, 2048))                                  # sprite patterns
@@ -624,6 +628,69 @@ def spr_max_scen(name, n, vr30):
         return M
     pic_check(name, None, model, 2, 2, range(62, 68), range(46, 51), "%d sprites on one line, VR30 = %d: the first %d drawn" % (n, vr30, min(n, vr30 if vr30 != 31 else n)))
 spr_max_scen("u_smax8", 12, 8); spr_max_scen("u_smax32", 12, 31); spr_max_scen("u_smax4", 12, 4)
+
+def spr_line(name, n, pre, label):       # n sprites on one line, no write to VR30: the power-on default (USR1 jumper on = 32) draws them all
+    xs = [16 + 20 * i for i in range(n)]
+    def f(s):
+        if pre: pre(s)
+        common(s, 0x00, 0xC0, 0x0C, 0xD0, 0x07, 0x69, 0x00, 0x04)
+        v = VM(s); solid_tiles_hi(v, 0x04); v.put(0x0000, [0xFF] * 8)
+        v.put(0x3480, [b for i in range(n) for b in (60, xs[i], 0, 2 + i % 14)] + [0xD0])
+        s.reg(1, 0xC0); s.dump(name + "_a"); s.rd(1); s.dump(name)
+        s.rd(1, 0xC4, 0xDF)                       # frame flag, and the fifth sprite is still reported (number 4) though it is drawn
+    f.__name__ = name; scen(f)
+    def model():
+        M = [[PAL0[4]] * 256 for _ in range(192)]
+        for i in range(n):
+            for py in range(8):
+                for px in range(8): M[61 + py][xs[i] + px] = PAL0[2 + i % 14]
+        return M
+    pic_check(name, None, model, 2, 2, range(62, 68), range(46, 51), label)
+spr_line("u_sdef", 12, None, "12 sprites on one line, locked, VR30 never written: all drawn")
+def _low(s): unlock(s); s.reg(30, 4); s.op("RESET")
+spr_line("u_sdef_r", 12, _low, "12 sprites on one line after VR30 = 4 and a reset: all drawn")
+
+# two sprite attribute tables, the GPU switches VR5 at line 96 from a handler that the line blank triggers (VR50 0x40), the CPU writes to the VRAM all the time: the way the
+# F18A Zaxxon demo shows more than 32 sprites (issue #5). 2 x 32 sprites, 8 on a line, VR30 not written
+SPLIT_GPU = (li(0, 0) + [0xD020, 0x7000, 0x0280, 0x6000, 0x1A03] + li(1, 0x6A00) + [0x1002] + li(1, 0x6900) + [0xD801, 0x6005] + idle() + [0x10F0])
+def split_sat(k): return [b for i in range(32) for b in ((20 if k == 0 else 110) + 16 * (i // 8), 10 + 28 * (i % 8), 0, 2 + (i + k) % 14)]
+@scen
+def u_split(s):
+    common(s, 0x00, 0xC0, 0x0C, 0xD0, 0x07, 0x69, 0x00, 0x04); unlock(s)
+    v = VM(s); solid_tiles_hi(v, 0x04); v.put(0x0000, [0xFF] * 8)
+    v.put(0x3480, split_sat(0)); v.put(0x3500, split_sat(1))
+    v.put(0x0400, words_to_bytes(SPLIT_GPU)); gpu_start(s, 0x0400); s.reg(50, 0x40)
+    s.waddr(0x0700); s.reg(48, 0); s.waddr(0x0700)
+    s.reg(1, 0xC0); s.waddr(0x0700); s.op("DUMPT u_split")
+def split_model():
+    M = [[PAL0[4]] * 256 for _ in range(192)]
+    for k in (0, 1):
+        t = split_sat(k)
+        for i in range(32):
+            y, x, _, c = t[4 * i:4 * i + 4]
+            for py in range(8):
+                for px in range(8): M[y + 1 + py][x + px] = PAL0[c]
+    return M
+pic_check("u_split", None, split_model, 2, 2, range(62, 68), range(46, 51), "64 sprites from two attribute tables switched by the GPU at line 96, 8 on a line, the CPU writing")
+
+# the palette after a reset (issue #4): every entry changed, a reset, then a picture of ECM3 tiles that shows all 64 entries: the power-on colours of f18a_color.vhd
+PALDEF = PAL0 + [0x000, 0x2C3, 0x000, 0x54F, 0x000, 0xD54, 0x000, 0x4EF, 0x000, 0xCCC, 0x000, 0xDC3, 0x000, 0xC5C, 0x000, 0xFFF,
+                 0x000, 0x00A, 0x0A0, 0x0AA, 0xA00, 0xA0A, 0xA50, 0xAAA, 0x555, 0x55F, 0x5F5, 0x5FF, 0xF55, 0xF5F, 0xFF5, 0xFFF,
+                 0x000, 0x555, 0x000, 0x00A, 0x000, 0x0A0, 0x000, 0x0AA, 0x000, 0xA00, 0x000, 0xA0A, 0x000, 0xA50, 0x000, 0xFFF]
+def pal_reset_scen(name, reset_op, label):
+    names = [i & 7 for i in range(768)]        # tile n: colours 8n .. 8n + 7, one a column
+    def f(s):
+        s.op("GAP 40"); unlock(s); set_palette(s, [pal_unique(i) for i in range(64)])
+        s.op(reset_op)
+        common(s, 0x00, 0xC0, 0x00, 0x80, 0x01, 0x70, 0x07, 0x04); unlock(s)
+        s.vram(0x0000, names); s.vram(0x3800, [0xD0])
+        for k in range(3): s.vram(0x0800 + 0x800 * k, [sum(((x >> k) & 1) << (7 - x) for x in range(8))] * 64)
+        s.vram(0x2000, [n << 1 for n in range(8)]); s.reg(49, 0x30)
+        shots(s, name, status=False)
+    f.__name__ = name; scen(f)
+    pic_check(name, None, lambda: [[PALDEF[x & 63] for x in range(256)] for _ in range(192)], 2, 2, range(62, 68), range(46, 51), label)
+pal_reset_scen("u_pal_rst", "RESET", "all 64 palette entries changed, then a reset: the power-on palette is back")
+pal_reset_scen("u_pal_rstm", "RESETMID 3", "the same with the reset inside a write")
 
 @scen
 def u_cnt(s):       # SR3 scan line, the segmented time counters (VR15: 0x40 reset, 0x10 enable, 0x20 snapshot)

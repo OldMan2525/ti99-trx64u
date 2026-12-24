@@ -70,6 +70,7 @@ Changes against the original (full diff: rtl/f18a-changes.patch; sha256 of every
               f18a_color.vhd, f18a_counters.vhd, f18a_version.vhd, f18a_vga_cont_640_60.vhd (every 25 MHz process is a 100 MHz process with the enable)
   host        f18a_cpu.vhd and f18a_core.vhd: two outputs, cpu_done_o (the access is executed, cd_o valid) and cpu_idle_o (no access in progress), which the
               bridge rtl/trx/ti99_f18a.v uses to hold #CSW / #CSR until the F18A has taken them; the F18A's own logic is not changed
+  reset       f18a_color.vhd and f18a_core.vhd: a reset reloads the 64 palette entries with their power-on colours (the original sets them at configuration only)
   memory      f18a_tile_linebuf.vhd: the Xilinx primitive RAMB16_S18_S18 (Spartan-3) becomes two inferred single-port RAMs with the same read-first behaviour
   unchanged   f18a_div32x16, f18a_gpu, f18a_single_port_ram (the power-on font and screen), f18a_sprites, f18a_tiles, f18a_vram: byte for byte the original
 Written for this project: rtl/trx/ti99_f18a.v (the bridge between the machine's clock and the F18A's 100 MHz), the picture writer's 640 x 480 mode in ti99_pixw.v,

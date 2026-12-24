@@ -47,10 +47,12 @@ The F18A is Matthew Hagerty's enhanced replacement for the TMS9918A video chip. 
   "simulated scan lines" option is off; the F18A keeps its own 59.97 Hz raster and does not follow the Video system setting (NTSC / PAL changes the HDMI rate only); the
   F18A's own power-on banner (version text, top left) shows for about six seconds after every reset (the banner of the original, unchanged).
 - **Limits with the F18A.** The still picture of Freeze and of the overlay shows an old buffer of the picture ring (the SDK cannot be told which buffer the F18A's picture is in; docs/f18a.md section 8,
-  item 9). The A/V port shows every second line of the 640x480 picture (each line of the machine once, 240 lines, as sharp as the TMS9918A's); a program with 480 different lines (the F18A's 9938 modes) shows half of them there. The core menu's report page shows the TMS9918A's VDP address, which does not move with the F18A.
+  item 9). The A/V port shows every second line of the 640x480 picture (each line of the machine once, 240 lines, as sharp as the TMS9918A's); a program with 480 different lines (the F18A's 9938 modes) shows half of them there. A CRT hides the outermost lines behind its bezel (about 8 at the top and 8 at the bottom on a Commodore 1702): only border for the usual 192 line picture, but a program that
+  fills all 240 lines (the F18A's 30 rows, F18A Karts) loses them there; HDMI shows them all. The core menu's report page shows the TMS9918A's VDP address, which does not move with the F18A.
   Freeze stops the CPU but not the F18A: a GPU program that is running goes on and can change the picture and the video memory while the machine is frozen.
-- **Tested so far.** A first test on a C64 Ultimate (2026-12-23): TI BASIC runs with the F18A and all 15 screen colours are right. The rest is checked in simulation (docs/f18a.md sections 6 to 9); games, F18A
-  software, the switch between the chips, Freeze and the A/V port are on the board test list, `cores/ti99/docs/f18a-board-test.md`.
+- **No speech.** The speech synthesizer is not in this core (with either chip): programs that speak, F18A Karts among them, run without the voice.
+- **Tested so far.** A first test on a C64 Ultimate (2026-12-23): TI BASIC runs with the F18A and all 15 screen colours are right; F18A Karts runs; the title screen is sharp on the A/V port (Commodore 1702) with either chip,
+  in the same colours. The rest is checked in simulation (docs/f18a.md sections 6 to 9); more F18A software, repeated switches between the chips and Freeze are on the board test list, `cores/ti99/docs/f18a-board-test.md`.
 
 ## Building
 This repository is an overlay, not a full checkout. You need a [TRX64U-MultiCore](https://github.com/Jondalar/TRX64U-MultiCore) checkout at tag

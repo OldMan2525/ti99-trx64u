@@ -9,7 +9,7 @@
 
 #define TI99_ID0        TI99_OFS(DRV_ident_id_ADDR)             // "TI99"
 #define TI99_CTRL       TI99_OFS(DRV_machine_ctrl_ADDR)         // b0 reset hold, b1 halt; the application writes none
-#define TI99_CFG        TI99_OFS(DRV_machine_cfg_ADDR)          // b0 turbo CPU, b1 swap joysticks, b2 32K RAM card (reset value 0x04), b3 disk controller (on at reset: 0x0C), b4 1K scratchpad
+#define TI99_CFG        TI99_OFS(DRV_machine_cfg_ADDR)          // b0 turbo CPU, b1 swap joysticks, b2 32K RAM card (reset value 0x04), b3 disk controller (on at reset: 0x0C), b4 1K scratchpad, b5 video chip (0 TMS9918A, 1 F18A; read in reset)
 #define TI99_WBADD      TI99_OFS(DRV_machine_wbadd_ADDR)        // added to bits 15:8 of the wishbone address (GROM n = n * 0x20)
 #define TI99_WBHI       TI99_OFS(DRV_machine_wbhi_ADDR)         // upper byte of the 24-bit wishbone address behind the 64 KB ROM aperture
 #define TI99_STATUS     TI99_OFS(DRV_machine_status_ADDR)       // b0 the machine is in reset, b1 held (Freeze)
@@ -28,7 +28,7 @@
 #define TI99_PAD1       TI99_OFS(DRV_pad_pad1_ADDR)             // the USB pad of player 1 / 2 (the pad service), 16 bit, low byte first, the high byte commits:
 #define TI99_PAD2       TI99_OFS(DRV_pad_pad2_ADDR)             // b0 up, b1 down, b2 left, b3 right, b4 fire
 
-// the picture: four buffers of 280 x 240 RGB565 (ti99_pixw) at the reset values of FB_BASE / FB_STRIDE, the states "reset" of those two properties
+// the picture: four buffers of 280 x 240 RGB565 (ti99_pixw; 640 x 480 with the F18A, the same buffers) at the reset values of FB_BASE / FB_STRIDE, the states "reset" of those two properties
 #define TI99_FB_ADDR         DRV_video_fb_base_reset
 #define TI99_FB_STRIDE_BYTES DRV_video_fb_stride_reset
 

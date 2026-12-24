@@ -10,10 +10,14 @@ encoder of a .tap stream, the decoder of MAG OUT into bytes); it is not a copy o
 
 Changes against upstream (full diff: rtl/mega99-trims.patch):
   mainboard.v   parameters INCLUDE_VSP, INCLUDE_TIPI, NUM_GROMS; ports clk_mode and clk_hold (to the replacement clkgen); parameter CROM_EXT_DDR and the
-                ports crom_ddr_* (the cartridge ROM in DDR2), the cartridge's ready in sysrdy
+                ports crom_ddr_* (the cartridge ROM in DDR2), the cartridge's ready in sysrdy; parameter INCLUDE_F18A and the ports enable_f18a, f18a_*
+                (the F18A, rtl/trx/ti99_f18a.v, as the video chip instead of the TMS9918A: its CPU interface, interrupt and ready; with INCLUDE_F18A = 0 the
+                machine is upstream's)
   cartridge_rom.v  parameters EXT_DDR (default 0: upstream's block RAM array) and DDR_BASE_W, output ready, ports ddr_*: with EXT_DDR = 1 the array
                 is replaced by rtl/trx/ti99_crom_cache.v (a line cache over the image in DDR2, after the cartridge path of TRX64-Ultimate)
   peb.v         parameter INCLUDE_TIPI (generate wrapper with tie-offs)
+  tms9918/tms9918_vdp.v   the task sprite_ymatch is written inline (a task's output assigned with <= is not seen by its caller in a standard simulator, so
+                no sprite was ever drawn in Verilator; Vivado's out of context synthesis of the TMS9918A gives the same netlist for both versions, cell for cell)
   grom_storage_bram.v   per GROM and 2K page arrays so that NUM_GROMS cuts block RAM (equivalent behaviour, checked by simulation)
 
 Files (path, sha256 of the file as vendored, sha256 of the pristine upstream file at 82ce2157f62688eb0cd58332b52eba0eeed77538, licence line):
@@ -28,7 +32,7 @@ Files (path, sha256 of the file as vendored, sha256 of the pristine upstream fil
   grom_storage_dma.v  f6bc10325bd66305  f6bc10325bd66305  same  no header
   groms.v  36cdad674582d818  36cdad674582d818  same  no header
   keymatrix.v  6e619cf9c3dcfd78  6e619cf9c3dcfd78  same  no header
-  mainboard.v  41fb6366e773b4c4  6483607146db795e  CHANGED  no header
+  mainboard.v  085534a64f5bb050  6483607146db795e  CHANGED  no header
   multiplexer.v  381d3946ef3dc9ac  381d3946ef3dc9ac  same  no header
   peb_fdc.v  e7be472b24f2d59d  e7be472b24f2d59d  same  no header
   peb_pcode.v  9dca9588068fc03c  9dca9588068fc03c  same  no header
@@ -53,6 +57,20 @@ Files (path, sha256 of the file as vendored, sha256 of the pristine upstream fil
   tms9918/tms9918_cpuifc.v  f73511d4a090bd07  f73511d4a090bd07  same  no header
   tms9918/tms9918_scandoubler.v  f1334c5e704730a1  f1334c5e704730a1  same  no header
   tms9918/tms9918_vdpram.v  b3155950add4d9f3  b3155950add4d9f3  same  no header
-  tms9918/tms9918_vdp.v  77f8b3503e5197c4  77f8b3503e5197c4  same  no header
+  tms9918/tms9918_vdp.v  866248b1be4bfe7f  77f8b3503e5197c4  CHANGED  no header
   tms9918/tms9918_wrapper.v  538d4ef03fa4d177  538d4ef03fa4d177  same  no header
   tms9919/tms9919_sgc.v  bfd0da5892832a4d  bfd0da5892832a4d  same  no header
+
+F18A (rtl/src/f18a): dnotq/f18a (https://github.com/dnotq/f18a, Matthew Hagerty), commit 431896319fb64fa1b42811222f7a19c9b594669b, firmware V1.9.
+Licence: 3-Clause BSD (rtl/src/f18a/LICENSE-F18A.txt; every .vhd file of the original carries the same header, which is kept). The rest of the TI-99/4A core is
+GPL-3.0-or-later (the F18A's terms allow that: the licence text and the copyright notice stay with the files, nothing else is asked), Mega99's files LGPL-3.0.
+Vendored: the thirteen .vhd files of the core (not f18a_top.vhd, the stand-alone board wrapper with the Xilinx DCM, nor f18a_brd_v13.ucf, nor README.md).
+Changes against the original (full diff: rtl/f18a-changes.patch; sha256 of every file, original and as vendored: PROVENANCE.md):
+  clock       the VGA clock of the original (25 MHz, vga_clk) becomes a clock enable (ce_vga / ce_25m0_i, one clock in four) of the 100 MHz clock: f18a_core.vhd,
+              f18a_color.vhd, f18a_counters.vhd, f18a_version.vhd, f18a_vga_cont_640_60.vhd (every 25 MHz process is a 100 MHz process with the enable)
+  host        f18a_cpu.vhd and f18a_core.vhd: two outputs, cpu_done_o (the access is executed, cd_o valid) and cpu_idle_o (no access in progress), which the
+              bridge rtl/trx/ti99_f18a.v uses to hold #CSW / #CSR until the F18A has taken them; the F18A's own logic is not changed
+  memory      f18a_tile_linebuf.vhd: the Xilinx primitive RAMB16_S18_S18 (Spartan-3) becomes two inferred single-port RAMs with the same read-first behaviour
+  unchanged   f18a_div32x16, f18a_gpu, f18a_single_port_ram (the power-on font and screen), f18a_sprites, f18a_tiles, f18a_vram: byte for byte the original
+Written for this project: rtl/trx/ti99_f18a.v (the bridge between the machine's clock and the F18A's 100 MHz), the picture writer's 640 x 480 mode in ti99_pixw.v,
+the choice of the chip in ti99_core.v, sim/f18a_netlist.sh, sim/f18a_bench.py and the benches around it.

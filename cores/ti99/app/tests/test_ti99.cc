@@ -13,6 +13,8 @@
 #include "rtl_text.h"
 #include "ops_glue.h"
 #include "pad_api.h"
+#include "regset.h"
+#include "video.h"
 extern const CoreDesc ti99_desc;           // cores.h lists the shared app's cores; the TI-99/4A is its own app (cores/ti99/app/lib)
 
 static std::string slurp(const std::string &rel)
@@ -79,12 +81,26 @@ int main()
     CHECK_EQ(d.video.reg_fb_base, TI99_FB_BASE); CHECK_EQ(d.video.reg_fb_stride, TI99_FB_STRIDE);
     CHECK_EQ(d.freeze.reg_status, TI99_STATUS); CHECK_EQ(d.freeze.mask, TI99_ST_HELD);
 
-    // what the menu has: five ROMs and the disk controller's two DSR halves (optional), four settings on bits of CFG and two more, the tasks of the media and Map buttons,
+    // what the menu has: five ROMs and the disk controller's two DSR halves (optional), four settings on bits of CFG and three more, the tasks of the media and Map buttons,
     // six file types (.dsk, .tap, .wav, .bin, .rpk, .m99), five media rows (DSK1-3, Tape, Cartridge)
-    CHECK_EQ(d.nroms, 7); CHECK_EQ(d.nsettings, 6); CHECK_EQ(d.ntasks, 12); CHECK_EQ(d.nfiletypes, 6); CHECK_EQ(d.nmedia, 5);
+    CHECK_EQ(d.nroms, 7); CHECK_EQ(d.nsettings, 7); CHECK_EQ(d.ntasks, 12); CHECK_EQ(d.nfiletypes, 6); CHECK_EQ(d.nmedia, 5);
     // v0.3.3 large core: "Pad map" and "Video system" appended (stored values of the first four keep their meaning), the USB pads in TI99_PAD1 / TI99_PAD2
     CHECK_STR(d.settings[4].key, "Pad map"); CHECK_STR(d.settings[4].apply, "pad.set_map");
     CHECK_STR(d.settings[5].key, "Video system"); CHECK_STR(d.settings[5].apply, "ti99.set_system"); CHECK_EQ(d.settings[5].def, 0);
+    // "Video chip" appended last: CFG b5, TMS9918A by default, read by the gateware in reset (so a reset-time setting), in the Video tab with "Video system"
+    CHECK_STR(d.settings[6].key, "Video chip"); CHECK_EQ(d.settings[6].nvalues, 2); CHECK_STR(d.settings[6].values[0], "TMS9918A"); CHECK_STR(d.settings[6].values[1], "F18A");
+    CHECK_EQ(d.settings[6].def, 0); CHECK_EQ(d.settings[6].when, WHEN_RESET); CHECK_STR(d.settings[6].group, "video"); CHECK(!d.settings[6].apply);
+    CHECK(d.settings[6].bind != 0 && d.settings[6].bind->reg == TI99_CFG && d.settings[6].bind->shift == 5 && d.settings[6].bind->mask == 1);
+    // the F18A's picture: 640 x 480 RGB565 in the primary's four buffers, 2 x 2 centred on 1920 x 1080, the same registers
+    CHECK(d.alt_video != 0);
+    if (d.alt_video) {
+        const VideoDesc &a = *d.alt_video;
+        CHECK_EQ((int)a.w, 640); CHECK_EQ((int)a.h, 480); CHECK_EQ((int)a.scale, 2); CHECK_EQ((int)a.nbuf, 4); CHECK_EQ((int)a.bpp, 0); CHECK_EQ((int)a.pxfmt, 0); CHECK_EQ((int)a.h60, 0);
+        CHECK_EQ(a.x0, (1920 - 640 * 2) / 2); CHECK_EQ(a.y0, (1080 - 480 * 2) / 2);
+        CHECK_EQ(a.fb_base, d.video.fb_base); CHECK_EQ(a.fb_stride, d.video.fb_stride); CHECK(a.fb_stride >= (uint32_t)(640 * 480 * 2));
+        CHECK_EQ(a.stride_bytes(), 1280u);
+        CHECK_EQ(a.reg_latest, TI99_FB_LATEST); CHECK_EQ(a.reg_seq, TI99_FRAME_SEQ); CHECK_EQ(a.reg_fb_base, TI99_FB_BASE); CHECK_EQ(a.reg_fb_stride, TI99_FB_STRIDE);
+    }
     CHECK(d.pad != 0 && d.pad->nbuttons == 5 && d.pad->reg[0] == TI99_PAD1 && d.pad->reg[1] == TI99_PAD2);
     CHECK(has(core, "\\.joy1\\(joy1 \\| pad_q\\[4:0\\]\\)"));
     CHECK(!d.roms[5].required && !d.roms[6].required);
@@ -116,6 +132,96 @@ int main()
         CHECK_STR(io.events.back().c_str(), "mode_unreset");
         CHECK_EQ(io.reset_asserts, 1); CHECK_EQ(io.reset_releases, 1);
         (void)ui;
+    }
+
+    // the video chip: the release finds the setting the reset-time items wrote and puts that chip's picture on the layer (Video::select_picture); the service flips the F18A's
+    // frames as Video::poll flips the primary's (a frame is announced by FRAME_SEQ and FB_LATEST: b7 valid, b1:0 the buffer)
+    {
+        FakeIo io; FakeFs fs; PxRec px;
+        CoreCtx c; memset(&c, 0, sizeof(c));
+        c.desc = &d; c.io = &io; c.fs = &fs;
+        Settings st(d.settings, d.nsettings, d.store, &fs, "/sd/ti99.cfg", 0);
+        st.load();
+        c.settings = &st;
+        Video vid(d.video, &px, &io);
+        vid.set_alt(d.alt_video);
+        vid.set_gateware(true);
+        c.video = &vid;
+        char msg[200];
+        auto back_writes = [&](size_t from) { std::vector<uint32_t> v; uint32_t cur = 0; int k = 0; for (size_t i = from; i < io.log.size(); i++) { uint32_t r = io.log[i].reg; if (r >= PX_BACK && r < PX_BACK + 4) { cur |= (uint32_t)io.log[i].v << (8 * (r - PX_BACK)); if (++k == 4) { v.push_back(cur); cur = 0; k = 0; } } } return v; };
+        vid.init();
+        // the default, the TMS9918A: the primary stays, the service writes nothing to the layer
+        CHECK_EQ(st.value(st.find("Video chip")), 0);
+        CHECK_EQ(d.release(&c, msg, sizeof(msg)), 0);
+        CHECK_EQ(vid.picture(), 0);
+        vid.show();
+        CHECK_EQ(px.last(PX_SIZE), (240u << 16) | 280u); CHECK_EQ(px.last(PX_STRIDE), 560u);
+        io.regs[TI99_FRAME_SEQ] = 1; io.regs[TI99_FB_LATEST] = 0x82;
+        OpResult res;
+        size_t n0 = io.log.size();
+        CHECK_EQ(ops_call(&c, "ti99.service", 0, 0, &res), OPE_OK);
+        CHECK(back_writes(n0).empty());
+        // the F18A is chosen: nothing changes until the reset (the chip in force is the one the last release found), then the picture is 640 x 480 with the layer's stride of 1280
+        CHECK(st.set(st.find("Video chip"), 1));
+        CHECK_EQ(vid.picture(), 0);
+        CHECK_EQ(ops_call(&c, "ti99.service", 0, 0, &res), OPE_OK);
+        CHECK(back_writes(n0).empty());
+        CHECK_EQ(d.init(&c, msg, sizeof(msg)), 0);
+        regset_apply(&c, false);                                      // the reset-time items go in while the machine is held (boot_apply_settings)
+        CHECK_EQ(io.regs[TI99_CFG] & 0x20, 0x20);                     // CFG b5 is what the gateware reads in reset
+        CHECK_EQ(d.release(&c, msg, sizeof(msg)), 0);
+        CHECK_EQ(vid.picture(), 1);
+        CHECK_EQ(vid.view_w(), 640u); CHECK_EQ(vid.view_h(), 480u);
+        // the layer was on: select_picture wrote the alternative's set (size, stride) at once
+        CHECK_EQ(px.last(PX_SIZE), (480u << 16) | 640u); CHECK_EQ(px.last(PX_STRIDE), 1280u);
+        // the layer is on: the first service tick flips to the newest complete frame, buffer 2 at FB_BASE + 2 * FB_STRIDE; the same FRAME_SEQ again writes nothing
+        io.regs[TI99_FRAME_SEQ] = 5; io.regs[TI99_FB_LATEST] = 0x82;
+        n0 = io.log.size();
+        CHECK_EQ(ops_call(&c, "ti99.service", 0, 0, &res), OPE_OK);
+        std::vector<uint32_t> w = back_writes(n0);
+        CHECK_EQ((int)w.size(), 1); if (w.size() == 1) CHECK_EQ(w[0], TI99_FB_ADDR + 2 * TI99_FB_STRIDE_BYTES);
+        {   // the four bytes in the layer's order, byte 3 (the commit) last
+            std::vector<uint32_t> offs;
+            for (size_t i = n0; i < io.log.size(); i++) if (io.log[i].reg >= PX_BACK && io.log[i].reg < PX_BACK + 4) offs.push_back(io.log[i].reg - PX_BACK);
+            CHECK(offs.size() == 4 && offs[0] == 0 && offs[1] == 1 && offs[2] == 2 && offs[3] == 3);
+        }
+        n0 = io.log.size();
+        CHECK_EQ(ops_call(&c, "ti99.service", 0, 0, &res), OPE_OK);
+        CHECK(back_writes(n0).empty());
+        // a new frame in buffer 3; an invalid latest, or a buffer the descriptor has not, is no frame (Video::poll's checks)
+        io.regs[TI99_FRAME_SEQ] = 6; io.regs[TI99_FB_LATEST] = 0x83;
+        n0 = io.log.size();
+        CHECK_EQ(ops_call(&c, "ti99.service", 0, 0, &res), OPE_OK);
+        w = back_writes(n0);
+        CHECK_EQ((int)w.size(), 1); if (w.size() == 1) CHECK_EQ(w[0], TI99_FB_ADDR + 3 * TI99_FB_STRIDE_BYTES);
+        io.regs[TI99_FRAME_SEQ] = 7; io.regs[TI99_FB_LATEST] = 0x01;
+        n0 = io.log.size();
+        CHECK_EQ(ops_call(&c, "ti99.service", 0, 0, &res), OPE_OK);
+        CHECK(back_writes(n0).empty());
+        // the menu opens (hide) and closes (show): the layer comes back with buffer 0 of the picture; the service puts the newest frame on it at once, with no new FRAME_SEQ
+        io.regs[TI99_FRAME_SEQ] = 8; io.regs[TI99_FB_LATEST] = 0x81;
+        vid.hide();
+        n0 = io.log.size();
+        CHECK_EQ(ops_call(&c, "ti99.service", 0, 0, &res), OPE_OK);
+        CHECK(back_writes(n0).empty());                                // the layer is off: no flip, as poll
+        vid.show();
+        CHECK_EQ(px.last(PX_SIZE), (480u << 16) | 640u);              // the menu's close brings the selected picture back
+        n0 = io.log.size();
+        CHECK_EQ(ops_call(&c, "ti99.service", 0, 0, &res), OPE_OK);
+        w = back_writes(n0);
+        CHECK_EQ((int)w.size(), 1); if (w.size() == 1) CHECK_EQ(w[0], TI99_FB_ADDR + 1 * TI99_FB_STRIDE_BYTES);
+        // back to the TMS9918A at the next reset: the primary on the layer again, and the service stays quiet
+        CHECK(st.set(st.find("Video chip"), 0));
+        regset_apply(&c, false);
+        CHECK_EQ(io.regs[TI99_CFG] & 0x20, 0);
+        CHECK_EQ(d.release(&c, msg, sizeof(msg)), 0);
+        CHECK_EQ(vid.picture(), 0);
+        CHECK_EQ(px.last(PX_SIZE), (240u << 16) | 280u);
+        io.regs[TI99_FRAME_SEQ] = 9;
+        n0 = io.log.size();
+        CHECK_EQ(ops_call(&c, "ti99.service", 0, 0, &res), OPE_OK);
+        CHECK(back_writes(n0).empty());
+        delete c.ops;
     }
 
     // the ROM operations: each image goes to its place in the wishbone map (console ROM: hi 1, high bytes at +0, low bytes at +0x1000; GROM n: hi 0x10, add n * 0x20, offset 0),

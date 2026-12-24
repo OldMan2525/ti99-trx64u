@@ -88,7 +88,7 @@ size = 0x8
   width = 32
   dir = "r"
 
-# 0A0-0A9: the machine. ctrl b0 holds the core in reset, b1 halts it (Freeze); cfg is the machine's switches (reset value 0x0C: the 32K RAM card and the disk controller); wbadd and wbhi are the ROM aperture's wishbone address (ti99_win: wbhi the upper byte, wbadd added to bits 15:8, a GROM n is n * 0x20); status b0 in reset, b1 held; frames counts the pictures
+# 0A0-0A9: the machine. ctrl b0 holds the core in reset, b1 halts it (Freeze); cfg is the machine's switches (reset value 0x0C: the 32K RAM card and the disk controller; b5 video_chip, 0 TMS9918A, 1 F18A, read by the gateware while the machine is in reset); wbadd and wbhi are the ROM aperture's wishbone address (ti99_win: wbhi the upper byte, wbadd added to bits 15:8, a GROM n is n * 0x20); status b0 in reset, b1 held; frames counts the pictures
 [[block]]
 name = "machine"
 module = "ti99_regs"
@@ -132,6 +132,10 @@ size = 0xa
     [[block.property.field]]
     name = "scratchpad_1k"
     shift = 4
+    bits = 1
+    [[block.property.field]]
+    name = "video_chip"
+    shift = 5
     bits = 1
   [[block.property]]
   name = "wbadd"

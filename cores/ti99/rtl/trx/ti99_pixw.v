@@ -6,19 +6,22 @@
 //
 // The VDP raster is 342 x 262 (tms9918_vdp.v, NTSC); the visible part is 13 + 256 + 15 = 284 pixels by 27 + 192 + 24 = 243 lines. The window drops X0 = 2
 // pixels at the left and 2 at the right (COLS = 280) and Y0 = 3 lines at the top and none at the bottom (LINES = 240).
-// The row address is built for COLS = 280 (256 + 16 + 8). A frame is shown by the pixel layer 4 x: 1120 x 960.
+// The row address is built for COLS = 280 (256 + 16 + 8) and COLS = 640 (512 + 128). With DIRECT = 1 (COLS 640, LINES 480, X0 = Y0 = 0) the pixel is the RGB565 on `rgb`:
+// the F18A's 640 x 480 raster as it comes (ti99_core.v).
 `timescale 1ns / 1ps
 module ti99_pixw #(
     parameter COLS  = 280,
     parameter LINES = 240,
     parameter X0    = 2,
     parameter Y0    = 3,
-    parameter OVERLAY = 0        // 1: the first 64 rows show eight 16-bit probe words as white (1) / blue (0) blocks, 16 px wide (diagnostics)
+    parameter OVERLAY = 0,       // 1: the first 64 rows show eight 16-bit probe words as white (1) / blue (0) blocks, 16 px wide (diagnostics)
+    parameter DIRECT  = 0        // 1: the pixel is `rgb` (RGB565, the F18A's palette), not `colour` through the TMS9918A's 16 colours (COLS 640 = the F18A's picture, ti99_f18a.v)
 ) (
     input  wire        sys_clk,
     input  wire        sys_rst,
     input  wire        ce_pix,          // one clock per VDP pixel; colour/hblank/vblank are those of this pixel
     input  wire [3:0]  colour,
+    input  wire [15:0] rgb,
     input  wire        hblank,
     input  wire        vblank,
     input  wire [127:0] dbgw,       // probe words, word 0 = [127:112] on the top row group (latched at the start of each frame)
@@ -30,6 +33,8 @@ module ti99_pixw #(
     input  wire [31:0] fb_stride,
     input  wire        ui_clk,
     input  wire        ui_rst,
+    input  wire        grant,           // ui_clk: this writer may start a line (the DDR2 port is its); a line that has begun runs to its end whatever grant does
+    output wire        busy,            // ui_clk: a line is on its way (commands or data not yet taken)
     output reg  [26:0] e_addr = 27'd0,
     output wire [2:0]  e_cmd,
     output wire        e_en,
@@ -39,6 +44,7 @@ module ti99_pixw #(
     output wire        e_wdf_wren
 );
     localparam WORDS = COLS / 8;
+    localparam GW    = (WORDS > 64) ? 7 : 6;          // bits of a word index in the row (a line buffer holds two rows' halves)
 
     // the TMS9918A's colours (transparent shows as black), RGB565
     function [15:0] pal(input [3:0] c);
@@ -70,10 +76,10 @@ module ti99_pixw #(
     reg  [9:0]  x = 10'd0, ly = 10'h3FF, cap_row = 10'd0;
     reg  [127:0] acc = 128'd0;
     reg  [2:0]  pk = 3'd0;
-    reg  [5:0]  grp = 6'd0;
+    reg  [GW-1:0] grp = 0;
     reg         half = 1'b0;
     reg  [1:0]  fcnt = 2'd0, fwb = 2'd0;
-    reg  [127:0] lb [0:127];
+    reg  [127:0] lb [0:(2 << GW) - 1];
     reg         ln_tgl = 1'b0, ln_half = 1'b0, waiting_last = 1'b0;
     reg  [9:0]  ln_row = 10'd0;
     reg  [1:0]  ln_wb = 2'd0;
@@ -86,7 +92,7 @@ module ti99_pixw #(
     reg         ls, fs, fe, n_cap, n_in, pix_cap, last_word;
     reg  [9:0]  n_x, n_ly, n_row;
     reg  [2:0]  n_pk;
-    reg  [5:0]  n_grp;
+    reg  [GW-1:0] n_grp;
 
     assign frame_tgl = ftgl_i;
     assign seq = seq_i;
@@ -96,7 +102,7 @@ module ti99_pixw #(
     always @(posedge sys_clk) begin
         fpix <= 1'b0;
         if (ce_pix) begin
-            col <= pal(colour);
+            col <= DIRECT ? rgb : pal(colour);
             hbl <= hblank;
             vbl <= vblank;
             np  <= 1'b1;
@@ -116,7 +122,7 @@ module ti99_pixw #(
         if (fs) begin n_ly = 10'h3FF; n_cap = 1'b0; end
         if (fe) n_cap = 1'b0;
         if (ls) begin
-            n_x = 10'd0; n_pk = 3'd0; n_grp = 6'd0;
+            n_x = 10'd0; n_pk = 3'd0; n_grp = 0;
             if (n_in && !vbl) begin
                 n_ly  = n_ly + 10'd1;
                 n_cap = (n_ly >= Y0) && (n_ly < Y0 + LINES);
@@ -130,7 +136,7 @@ module ti99_pixw #(
                 pix_cap = 1'b1;
                 n_pk = n_pk + 3'd1;
                 if (n_pk == 3'd0) begin
-                    n_grp = n_grp + 6'd1;
+                    n_grp = n_grp + 1'b1;
                     if (n_grp == WORDS) last_word = 1'b1;
                 end
             end
@@ -149,7 +155,7 @@ module ti99_pixw #(
                        ov_bit ? 16'hFFFF : 16'h001F;
 
     wire        lb_we = fpix && pix_cap && n_pk == 3'd0;
-    wire [6:0]  lb_wa = {half, grp};
+    wire [GW:0] lb_wa = {half, grp};
     wire [127:0] lb_wd = {ocol, acc[127:16]};
     always @(posedge sys_clk) if (lb_we) lb[lb_wa] <= lb_wd;
 
@@ -185,8 +191,8 @@ module ti99_pixw #(
     (* ASYNC_REG = "TRUE" *) reg [2:0] ln_s = 3'b000;
     reg         ack_r = 1'b0;
     reg  [127:0] lb_q = 128'd0;
-    reg  [6:0]  rd_a = 7'd0;
-    reg  [5:0]  ug = 6'd0;
+    reg  [GW:0] rd_a = 0;
+    reg  [GW-1:0] ug = 0;
     reg  [9:0]  u_row = 10'd0;
     reg  [1:0]  u_wb = 2'd0;
     reg         u_half = 1'b0;
@@ -198,16 +204,19 @@ module ti99_pixw #(
     wire [26:0] base_w = b_q[27:1];
     wire [26:0] stride_w = s_q[27:1];
     wire [26:0] r27 = {17'd0, u_row};
-    wire [26:0] row_w = (r27 << 8) + (r27 << 4) + (r27 << 3);       // COLS = 280 = 256 + 16 + 8
+    wire [26:0] row_w = (COLS == 640) ? (r27 << 9) + (r27 << 7)     // COLS = 640 = 512 + 128
+                                      : (r27 << 8) + (r27 << 4) + (r27 << 3);   // COLS = 280 = 256 + 16 + 8
 
     assign e_wdf_mask = 16'h0000;
     assign e_en = e_en_i;
     assign e_cmd = e_cmd_i;
     assign e_wdf_wren = (e_cmd_i == 3'b000) ? e_en_i : 1'b0;
     assign ack_tgl = ack_r;
+    assign busy = (us != U_IDLE) || e_en_i;
 
     always @(posedge ui_clk) begin
         ln_s <= {ln_s[1:0], ln_tgl};
+        if (!grant && us == U_IDLE) ack_r <= ln_s[2];       // a writer that does not have the port starts no line: what it was handed is dropped (and acknowledged), not written later
         lb_q <= lb[rd_a];
         b_a <= fb_base;   b_b <= b_a;   if (b_a == b_b) b_q <= b_b;
         s_a <= fb_stride; s_b <= s_a;   if (s_a == s_b) s_q <= s_b;
@@ -215,8 +224,8 @@ module ti99_pixw #(
             us <= U_IDLE; e_en_i <= 1'b0;
         end else begin
             case (us)
-                U_IDLE: if (ln_s[2] != ln_s[1]) begin
-                    u_row <= ln_row; u_wb <= ln_wb; u_half <= ln_half; ug <= 6'd0;
+                U_IDLE: if (grant && ln_s[2] != ack_r) begin
+                    u_row <= ln_row; u_wb <= ln_wb; u_half <= ln_half; ug <= 0;
                     us <= U_BASE;
                 end
                 U_BASE: begin
@@ -232,7 +241,7 @@ module ti99_pixw #(
                 U_W1: us <= U_W2;
                 U_W2: begin
                     e_wdf_data <= lb_q;
-                    e_addr <= buf_w + row_w + ({21'd0, ug} << 3);
+                    e_addr <= buf_w + row_w + ({{(27 - GW){1'b0}}, ug} << 3);
                     e_cmd_i <= 3'b000;
                     e_en_i <= 1'b1;
                     us <= U_PUT;
@@ -240,7 +249,7 @@ module ti99_pixw #(
                 U_PUT: if (e_rdy) begin e_en_i <= 1'b0; us <= U_NEXT; end
                 U_NEXT: begin
                     if (ug == WORDS - 1) begin ack_r <= ln_s[2]; us <= U_IDLE; end
-                    else begin ug <= ug + 6'd1; us <= U_RD; end
+                    else begin ug <= ug + 1'b1; us <= U_RD; end
                 end
                 default: us <= U_IDLE;
             endcase

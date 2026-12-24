@@ -98,6 +98,7 @@ module tms9918_vdp(input             reset,
    reg	      sprite_attr_line;
    reg	      new_sprite;
    reg [0:3]  new_sprite_voffs;
+   reg [0:7]  sprite_yoffs;
 
    
    // Register 0
@@ -143,18 +144,6 @@ module tms9918_vdp(input             reset,
    assign int_pending = f & ie;
    assign extvideo = (ev && color == 0);
 
-   task automatic sprite_ymatch (input [0:7] spr_vpos,
-				 output reg [0:3] line,
-				 output reg valid);
-      reg [0:7] offset;
-      begin
-	 offset = vpos[1:8] - spr_vpos;
-	 if (mag)
-	   offset = { 1'b0, offset[0:6] };
-	 line <= offset[4:7];
-	 valid <= (offset < (size ? 8'd16 : 8'd8));
-      end
-   endtask // sprite_ymatch
 
    wire [0:NSPRITES]   next_in_turn;
    wire [0:NSPRITES-1] sprvalid;
@@ -425,7 +414,7 @@ module tms9918_vdp(input             reset,
 	 pattern_bits <= 8'h00;
 	 pattern_color <= 8'h00;
 	 textpos <= 10'h000;
-	 new_sprite = 1'b0;
+	 new_sprite <= 1'b0;
 	 color_en <= 1'b0;
 
       end else if(clk_en) begin
@@ -457,13 +446,19 @@ module tms9918_vdp(input             reset,
 
 	 pattern_bits <= { pattern_bits[1:7], 1'b0 };
 
-	 new_sprite = 1'b0;
+	 new_sprite <= 1'b0;
 	 if (sprite_attr_line && !m1 && hpos < HACTIVE && hpos[6:8] == 3'b001)
 	   // Sprite VPOS attribute
 	   if (vdp_rdata == 8'hD0)
 	     sprite_attr_line <= 1'b0;
 	   else
-	     sprite_ymatch(vdp_rdata, new_sprite_voffs, new_sprite);
+	     begin
+		sprite_yoffs = vpos[1:8] - vdp_rdata;
+		if (mag)
+		  sprite_yoffs = { 1'b0, sprite_yoffs[0:6] };
+		new_sprite_voffs <= sprite_yoffs[4:7];
+		new_sprite <= (sprite_yoffs < (size ? 8'd16 : 8'd8));
+	     end
 
 	 if (vpos < VACTIVE && hpos < HACTIVE) begin
 	    if (m1) begin

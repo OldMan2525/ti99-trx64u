@@ -83,6 +83,8 @@ foreach f [concat [glob -nocomplain $ti/rtl/src/*.v] [glob -nocomplain $ti/rtl/s
 foreach f [glob $ti/rtl/trx/*.v] { lappend files $f }
 lappend files $bdir/layer2_mono.v
 read_verilog $files
+# the F18A (rtl/src/f18a, VHDL, Matthew Hagerty's BSD-3-Clause design, see rtl/NOTICE), behind ti99_f18a.v
+read_vhdl -vhdl2008 -library work [glob $ti/rtl/src/f18a/*.vhd]
 
 # the A/V port: the host's scan-out of the frame buffer (mono/host/av_rgb.v, read with the host files above, in hdmi_out.v) and the foundation block it drives
 read_verilog [list $common/av_port.v]

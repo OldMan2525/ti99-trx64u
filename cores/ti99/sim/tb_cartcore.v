@@ -9,6 +9,7 @@ module tb_cartcore;
   always #40.69 mclk = ~mclk;
   always #6.15 ui_clk = ~ui_clk;
   reg sys_rst = 1, reset_req = 0, halt_req = 0;
+  wire dreq, dwe; wire [25:0] daddr; reg ddone = 0; reg [127:0] dline = 0;
   ti99_core dut (
     .sys_clk(sys_clk), .sys_rst(sys_rst), .cpu_clk(cpu_clk), .mclk(mclk), .vmode(2'd1), .reset_req(reset_req), .halt_req(halt_req), .halted(), .running(),
     .keys(64'd0), .joy1(5'd0), .joy2(5'd0), .restore(1'b0),
@@ -21,7 +22,6 @@ module tb_cartcore;
     .e_addr(), .e_cmd(), .e_en(), .e_rdy(1'b1), .e_wdf_data(), .e_wdf_mask(), .e_wdf_wren(),
     .drv_tgl(dreq), .drv_addr(daddr), .drv_we(dwe), .drv_wdata(), .drv_be(), .drv_done_tgl(ddone), .drv_done_rdata(dline));
   // the host's drive port: the cartridge image at word 0x0C00000 (byte 0x1800000), 2 banks of 8 KB; a line comes back after 0.3-0.6 us
-  wire dreq, dwe; wire [25:0] daddr; reg ddone = 0; reg [127:0] dline = 0;
   reg [7:0] cimg [0:16383];
   reg r1 = 0, r2 = 0, seen = 0; integer k, lines = 0;
   always @(posedge cpu_clk) begin

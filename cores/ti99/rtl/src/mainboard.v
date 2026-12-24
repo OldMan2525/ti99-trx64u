@@ -15,6 +15,8 @@ module mainboard #(
 		   parameter	     CROM_BANKS = 64,
 		   // TRX64: 1 = the cartridge ROM is in DDR2 behind a line cache (crom_ddr_* below), CROM_BANKS up to 256
 		   parameter	     CROM_EXT_DDR = 0,
+		   // TRX64: 1 = the F18A (rtl/trx/ti99_f18a.v) can be the video chip, chosen by enable_f18a; 0 = the TMS9918 only (as upstream)
+		   parameter         INCLUDE_F18A = 0,
 		   // set to 0 to disable PCODE card
 		   parameter         INCLUDE_PCODE = 1,
 		   // set to 0 to leave out the TMS5200 speech synthesizer
@@ -30,6 +32,16 @@ module mainboard #(
 		 input			   ext_reset,
 		 input [1:0]		   clk_mode,   // the host's System Mode (clkgen_nco.v)
 		 input			   clk_hold,   // pause (clkgen_nco.v)
+		 // TRX64: the F18A (INCLUDE_F18A = 1): the chip in force (static while the machine runs), its 100 MHz clock and 25 MHz enable, its VGA picture
+		 input			   enable_f18a,
+		 input			   f18a_clk,
+		 output			   f18a_ce,
+		 output			   f18a_blank,
+		 output			   f18a_hsync,
+		 output			   f18a_vsync,
+		 output [0:3]		   f18a_red,
+		 output [0:3]		   f18a_grn,
+		 output [0:3]		   f18a_blu,
 		 output			   sys_reset,
 		 input			   reset_9900,
 		 input			   reset_9901,
@@ -146,6 +158,9 @@ module mainboard #(
 
    wire	       intreq;
    wire	       vdp_irq;
+   wire	       tms_irq, f18a_irq, ready_f18a;
+   wire [0:7]  cd_tms, cd_f18a;
+   wire	       f18a_on = (INCLUDE_F18A != 0) && enable_f18a;
 
    wire [0:15] d_rom;
    wire [0:15] d_sp;
@@ -223,6 +238,8 @@ module mainboard #(
    
    assign int_in[1] = 1'b1;
    assign int_in[2] = ~vdp_irq;
+   assign vdp_irq = f18a_on ? f18a_irq : tms_irq;
+   assign cd_vdp = f18a_on ? cd_f18a : cd_tms;
    assign p_in[0:10] = ~11'd0;
    assign p_in[11] = audio_in[0];
 
@@ -242,7 +259,7 @@ module mainboard #(
 	       (d8_crom_valid ? d8_crom : 8'h00) |
 	       (d8_vsp_valid ? d8_vsp : 8'h00) |
 	       (d8_peb_valid ? d8_peb : 8'h00);
-   assign sysrdy = (ready_grom | ~gs) & ready_sgc & ready_vsp & ready_peb & ready_crom;
+   assign sysrdy = (ready_grom | ~gs) & ready_sgc & ready_vsp & ready_peb & ready_crom & ready_f18a;
 
    assign audio_mix = {audio_in[0], audio_in} + {audio_vsp[0], audio_vsp};
    assign audio_mix_sat = (audio_gate? audio_vsp :
@@ -378,13 +395,34 @@ module mainboard #(
          .clk_en_next(vdp_clk_en_next),
 	 .sync_h(vdp_hsync), .sync_v(vdp_vsync), .cburst(vdp_cburst),
 	 .color(vdp_color), .color_en(vdp_color_en), .extvideo(vdp_extvideo),
-	 .cd(q[0:7]), .cq(cd_vdp), .csr(vdp_csr), .csw(vdp_csw),
-         .mode(a[14]), .int_pending(vdp_irq),
+	 .cd(q[0:7]), .cq(cd_tms), .csr(vdp_csr & ~f18a_on), .csw(vdp_csw & ~f18a_on),
+         .mode(a[14]), .int_pending(tms_irq),
          .wb_adr_i(wb_adr_i[23 -: 15]), .wb_dat_i(wb_dat_i),
 	 .wb_dat_o(wb_dat_vdp), .wb_we_i(wb_we_i), .wb_sel_i(wb_sel_i),
 	 .wb_stb_i(wb_stb_vdp), .wb_ack_o(wb_ack_vdp), .wb_cyc_i(wb_cyc_i),
 	 .debug_vdp_addr(debug_vdp_addr));
    
+   generate
+      if (INCLUDE_F18A) begin : g_f18a
+	 ti99_f18a f18a(.sys_clk(clk), .reset(reset|reset_9918), .enable(f18a_on),
+			.cd(q[0:7]), .cq(cd_f18a), .csr(vdp_csr), .csw(vdp_csw), .mode(a[14]),
+			.int_pending(f18a_irq), .ready(ready_f18a),
+			.f18a_clk(f18a_clk), .f18a_ce(f18a_ce), .blank(f18a_blank), .hsync(f18a_hsync), .vsync(f18a_vsync),
+			.red(f18a_red), .grn(f18a_grn), .blu(f18a_blu));
+      end else begin : g_no_f18a   // upstream: the TMS9918 is the only video chip
+	 assign cd_f18a = 8'h00;
+	 assign f18a_irq = 1'b0;
+	 assign ready_f18a = 1'b1;
+	 assign f18a_ce = 1'b0;
+	 assign f18a_blank = 1'b1;
+	 assign f18a_hsync = 1'b0;
+	 assign f18a_vsync = 1'b0;
+	 assign f18a_red = 4'h0;
+	 assign f18a_grn = 4'h0;
+	 assign f18a_blu = 4'h0;
+      end
+   endgenerate
+
    tms9919_sgc #(.audio_bits(audio_bits))
      sgc(.reset(reset|reset_9919), .clk(clk), .clk_en(sgc_clk_en),
 	 .d(q[0:7]), .cs(sound_sel), .we(we), .ready(ready_sgc),

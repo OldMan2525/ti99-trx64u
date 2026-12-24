@@ -11,6 +11,8 @@ foreach f [concat [glob -nocomplain $ti/rtl/src/*.v] [glob -nocomplain $ti/rtl/s
 foreach f [glob $ti/rtl/trx/*.v] { lappend files $f }
 lappend files $ti/layer2_ti99.v
 read_verilog $files
+# the F18A (rtl/src/f18a, VHDL, Matthew Hagerty's BSD-3-Clause design, see rtl/NOTICE): the video chip's second choice behind ti99_f18a.v
+read_vhdl -vhdl2008 -library work [glob $ti/rtl/src/f18a/*.vhd]
 synth_design -top layer2_ti99 -part $part -mode out_of_context
 write_checkpoint -force $l2_dcp
 report_utilization -file $bdir/utilization_ti99_synth.rpt

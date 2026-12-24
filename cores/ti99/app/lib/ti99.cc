@@ -14,6 +14,7 @@
 #include "ti99_regs.h"
 #include "pad.h"
 #include "picture.h"
+#include "video.h"
 #include "engines.h"
 
 // ---- ROMs: the console ROM (two files, high and low bytes) and GROM 0..2, as MAME's ti99_4a set names them ---------------------------------------
@@ -78,13 +79,17 @@ static const RegBind b_fdc   = { TI99_CFG, 3, 1, 0 };
 // of the System Mode in force. The A/V port's menu is 60 Hz either way (the idle raster is a fixed 504 x 262). Default NTSC (the console's VDP is the NTSC part).
 static const char *const padmap_names[] = { "Default", "Custom" };
 static const char *const vsys_names[] = { "NTSC (60 Hz)", "PAL (50 Hz)" };
-static const Setting settings[6] = {
+// "Video chip" (CFG b5, read by the gateware while the machine is in reset): the TMS9918A (280 x 240) or the F18A (640 x 480); last, so stored values keep their meaning
+static const char *const vchip_names[] = { "TMS9918A", "F18A" };
+static const RegBind b_chip = { TI99_CFG, 5, 1, 0 };
+static const Setting settings[7] = {
     { "32K RAM card", onoff_names, 2, 1, WHEN_RESET, 0, &b_ram },
     { "CPU speed", cpu_names, 2, 0, WHEN_LIVE, 0, &b_turbo },
     { "Joystick ports", joy_names, 2, 0, WHEN_LIVE, 0, &b_swap, 0, "input" },        // T273: the joystick row of every core, in the Input tab
     { "Disk controller", onoff_names, 2, 1, WHEN_RESET, 0, &b_fdc },                  // CFG b3 (reset value 0x0C with the 32K card): Mega99's TI disk controller card
     { "Pad map", padmap_names, 2, 0, WHEN_LIVE, "pad.set_map", 0, 0, "input" },
     { "Video system", vsys_names, 2, 0, WHEN_LIVE, "ti99.set_system", 0, 0, "video" },
+    { "Video chip", vchip_names, 2, 0, WHEN_RESET, 0, &b_chip, 0, "video" },
 };
 static const ArgSpec int01_arg[] = { ARG_INT("value", 0, 1) };
 static int op_set_system(CoreCtx *c, const OpArgs &a, OpOut &)
@@ -138,6 +143,9 @@ struct Ti99State {
     Ti99Rec rec;
     bool cart;
     char cart_name[56];
+    uint8_t chip;                     // the video chip in force: the "Video chip" setting as the last release found it (0 TMS9918A, 1 F18A)
+    bool seq_ok, vis_seen;            // the F18A's flip: FRAME_SEQ below is the one last looked at; the layer was on at the last look
+    uint8_t seq;
 };
 
 static Ti99State *ti99_state(CoreCtx *c)
@@ -147,6 +155,58 @@ static Ti99State *ti99_state(CoreCtx *c)
         memset(c->state, 0, sizeof(Ti99State));
     }
     return (Ti99State *)c->state;
+}
+
+// ---- the video chip: the picture the layer shows ------------------------------------------------------------------------------------------------
+// The F18A's frames (640 x 480) are the descriptor's alt_video, the TMS9918A's (280 x 240) the primary. The chip is read by the gateware in reset, so the one in force is the
+// setting as the release (every start, reset and reload ends in it, after the reset-time settings are written) found it, not what a later change put in the menu.
+static int chip_setting(CoreCtx *c)
+{
+    int i = c->settings ? c->settings->find("Video chip") : -1;
+    return i >= 0 && c->settings->value(i) == 1 ? 1 : 0;
+}
+static void follow_chip(CoreCtx *c)
+{
+    Ti99State *st = ti99_state(c);
+    st->chip = (uint8_t)chip_setting(c);
+    st->seq_ok = false;                      // the first frame of the picture is flipped to at once
+    if (c->video) {
+        c->video->select_picture(st->chip);  // the layer is rewritten when it is on; show() (menu close, Freeze) brings the selected one back
+    }
+}
+// Video::poll flips the primary picture only ("the alternative has no buffers to flip"), so the F18A's would stay on its first buffer and tear. The service does what poll does for it, in
+// the same order and with the same checks: FRAME_SEQ changed, FB_LATEST valid and a buffer of the descriptor's, then PX_BACK (the layer's page 6 of the core window, 32 bit little endian,
+// byte 3 commits) = FB_BASE + n * FB_STRIDE, only while the layer is on. The layer's registers are write only and Video keeps its own front buffer, which show() writes again (buffer 0
+// of the F18A's); so a layer that came back is flipped to the newest frame at once, whether FRAME_SEQ moved or not.
+// Limit: Video keeps the buffer it believes is shown in its own `front_`, and only poll() moves it. The still picture of Freeze and of the overlay (Video::grab) reads `front_`, and
+// show() writes it back to the layer, so with the F18A both see buffer 0 of the ring, not the newest frame. Without a change of the SDK this cannot be repaired from the core: it needs
+// poll() (coreapp/src/video.cc, `if (pic_) return false;`) to flip an alternative picture that has buffers (nbuf != 0), which would make f18a_flip unnecessary.
+static void f18a_flip(CoreCtx *c, Ti99State *st)
+{
+    const VideoDesc *v = c->desc->alt_video;
+    if (!st->chip || !v || !c->video || c->video->picture() != 1) {
+        return;
+    }
+    bool vis = c->video->visible();
+    bool back = vis && !st->vis_seen;
+    st->vis_seen = vis;
+    if (!vis) {
+        return;
+    }
+    uint8_t seq = c->io->rd(v->reg_seq);
+    if (st->seq_ok && seq == st->seq && !back) {
+        return;
+    }
+    st->seq = seq;
+    st->seq_ok = true;
+    uint8_t l = c->io->rd(v->reg_latest);
+    if (!(l & 0x80) || (uint32_t)(l & 3) >= v->nbuf) {
+        return;
+    }
+    uint32_t a = v->fb_base + (uint32_t)(l & 3) * v->fb_stride;
+    for (int i = 0; i < 4; i++) {
+        c->io->wr(PX_BACK + (uint32_t)i, (uint8_t)(a >> (8 * i)));
+    }
 }
 
 static void say(CoreCtx *c, const char *text)
@@ -866,6 +926,7 @@ static int op_service(CoreCtx *c, const OpArgs &, OpOut &o)
     tape_fill(c, st);
     rec_service(c, st);
     pad_pace(c);                                  // the USB pads (the pad service writes TI99_PAD1 / TI99_PAD2)
+    f18a_flip(c, st);                             // the F18A's frames
     uint32_t now = c->io->now_ms();
     for (int i = 0; i < NDRIVES; i++)
         if (st->d[i].dirty && now - st->d[i].last_ms >= 1000) disk_sync(c, st->d[i]);
@@ -974,6 +1035,7 @@ static int ti99_init(CoreCtx *c, char *, int)
 }
 static int ti99_release(CoreCtx *c, char *, int)
 {
+    follow_chip(c);                           // the reset-time settings are in: the chip the gateware found is the setting's value
     c->io->mode_reset(false);
     return 0;
 }
@@ -1018,6 +1080,9 @@ static const ReportReg report_regs[] = {
     { "CPU PC", TI99_CPU_PC, 2 }, { "CPU ST", TI99_CPU_ST, 2 }, { "CPU WP", TI99_CPU_WP, 2 }, { "GROM address", TI99_GROM_ADDR, 2 }, { "VDP address", TI99_VDP_ADDR, 2 },
 };
 
+// the F18A's picture: 640 x 480 in the same four buffers, 2 x 2 centred on 1920 x 1080 (desc.toml [alt_video])
+static const VideoDesc alt_video = { 640, 480, 2, 320, 60, TI99_FB_ADDR, TI99_FB_STRIDE_BYTES, 4, TI99_FB_LATEST, TI99_FRAME_SEQ, TI99_FB_BASE, TI99_FB_STRIDE };
+
 extern const CoreDesc ti99_desc;
 const CoreDesc ti99_desc = {
     { 'T', 'I', '9', '9' },
@@ -1028,7 +1093,7 @@ const CoreDesc ti99_desc = {
     "TI-99/4A Settings",
     1,
     roms, 7,
-    settings, 6,
+    settings, 7,
     tasks, (int)(sizeof(tasks) / sizeof(tasks[0])),
     filetypes, (int)(sizeof(filetypes) / sizeof(filetypes[0])),   // .dsk (DSK1-3), .tap / .wav (CS1), .bin / .rpk / .m99 (cartridges)
     media, (int)(sizeof(media) / sizeof(media[0])),
@@ -1053,6 +1118,6 @@ const CoreDesc ti99_desc = {
     ti99_media_flush, ti99_media_pending,      // T180 D4: the disks' writes are synced
     &mount_slots,                              // T180 D2, D5: DSK1, DSK2, DSK3, Tape
     &hk_typing,                                // the default hotkey map (hk_defaults.h): C= + CTRL, CTRL is a TI typing key (T280 D5)
-    0, false, 0,                               // alt_video, no_tone, rom_key
+    &alt_video, false, 0,                      // alt_video (the F18A's), no_tone, rom_key
     0,                                         // machine_info
 };

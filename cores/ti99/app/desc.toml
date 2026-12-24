@@ -34,6 +34,23 @@ reg_seq = "video.frame_seq"
 reg_fb_base = "video.fb_base"
 reg_fb_stride = "video.fb_stride"
 
+# the F18A's picture (setting "Video chip"): 640 x 480 RGB565 in the same four buffers, shown 2 x 2 (1280 x 960) centred on 1920 x 1080; the 256 x 192 software is drawn 2 x inside it by the
+# gateware and the 80 column text mode is 640 wide, so Integer shows 1 x in 720p and Fit / Fill scale it up. Video::select_picture(1) puts it on the layer (ti99.cc follow_chip); the video
+# service does not flip an alternative picture, so ti99.service writes the layer's back buffer (ti99.cc f18a_flip)
+[alt_video]
+w = 640
+h = 480
+scale = 2
+x0 = 320
+y0 = 60
+fb_base = "video.fb_base.reset"
+fb_stride = "video.fb_stride.reset"
+nbuf = 4
+reg_latest = "video.fb_latest"
+reg_seq = "video.frame_seq"
+reg_fb_base = "video.fb_base"
+reg_fb_stride = "video.fb_stride"
+
 [freeze]
 reg_status = "machine.status"
 mask = 0x02
@@ -132,6 +149,15 @@ group = "video"
 values = ["NTSC (60 Hz)", "PAL (50 Hz)"]
 when = "live"
 apply = "ti99.set_system"
+
+# the video chip (CFG b5): the gateware reads it while the machine is in reset, so it takes effect at the next reset; appended last so stored values keep their meaning. ti99.cc
+# follows it with the picture (Video::select_picture) when the machine is released
+[[core_setting]]
+key = "Video chip"
+group = "video"
+values = ["TMS9918A", "F18A"]
+when = "reset"
+reg_bind = { reg = "machine.cfg", shift = 5, mask = 1 }
 
 # ---- tasks
 [[task]]

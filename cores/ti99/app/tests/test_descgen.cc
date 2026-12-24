@@ -194,6 +194,16 @@ static void compare(const CoreDesc &want, const CoreDesc &got)
     EQN("video reg_latest", va.reg_latest, vb.reg_latest); EQN("video reg_seq", va.reg_seq, vb.reg_seq);
     EQN("video reg_fb_base", va.reg_fb_base, vb.reg_fb_base); EQN("video reg_fb_stride", va.reg_fb_stride, vb.reg_fb_stride);
     EQN("video bpp", va.bpp, vb.bpp); EQN("video pxfmt", va.pxfmt, vb.pxfmt); EQN("video h60", va.h60, vb.h60);
+    EQN("alt_video", want.alt_video != 0, got.alt_video != 0);
+    if (want.alt_video && got.alt_video) {
+        const VideoDesc &aa = *want.alt_video, &ab = *got.alt_video;
+        EQN("alt_video w", aa.w, ab.w); EQN("alt_video h", aa.h, ab.h); EQN("alt_video scale", aa.scale, ab.scale);
+        EQN("alt_video x0", aa.x0, ab.x0); EQN("alt_video y0", aa.y0, ab.y0);
+        EQN("alt_video fb_base", aa.fb_base, ab.fb_base); EQN("alt_video fb_stride", aa.fb_stride, ab.fb_stride); EQN("alt_video nbuf", aa.nbuf, ab.nbuf);
+        EQN("alt_video reg_latest", aa.reg_latest, ab.reg_latest); EQN("alt_video reg_seq", aa.reg_seq, ab.reg_seq);
+        EQN("alt_video reg_fb_base", aa.reg_fb_base, ab.reg_fb_base); EQN("alt_video reg_fb_stride", aa.reg_fb_stride, ab.reg_fb_stride);
+        EQN("alt_video bpp", aa.bpp, ab.bpp); EQN("alt_video pxfmt", aa.pxfmt, ab.pxfmt); EQN("alt_video h60", aa.h60, ab.h60);
+    }
     EQN("freeze reg_status", want.freeze.reg_status, got.freeze.reg_status);
     EQN("freeze mask", want.freeze.mask, got.freeze.mask);
     EQN("freeze timeout_ms", want.freeze.timeout_ms, got.freeze.timeout_ms);

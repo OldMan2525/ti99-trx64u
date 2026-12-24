@@ -49,10 +49,26 @@ reported in the core menu.
 `cores/ti99/rtl/src` is Mega99 trimmed to fit the 13,600 LUT / 40 BRAM partition (diff in `rtl/mega99-trims.patch`, files and sha256 in `rtl/NOTICE`).
 `rtl/trx` is ours: `ti99_win.v` (the app's ROM aperture to Mega99's wishbone map), `ti99_regs.v`, `ti99_keys.v`,
 `ti99_pixw.v` (picture into the DDR2 frame buffer), `clkgen_nco.v` (clock enables that follow the System Mode), `ti99_tape.v` (the cassette deck at wishbone 0x7F0000), `ti99_core.v`.
-The benches are in `sim/` (`iverilog -g2012`). The application side is the core's own app, `app/` (T280): `app/lib/ti99.cc` (ROM operations, hooks), `app/desc.toml` (menu data), `app/gateware.toml` (the register map), `app/sdk.toml` (what it is linked from), tests in `app/tests/`.
+The benches are in `sim/` (`iverilog -g2012`; the F18A's, `run_f18a.sh` and `run_f18a_core.sh`, take GHDL and Verilator, see docs/f18a.md section 7). The application side is the core's own app, `app/` (T280): `app/lib/ti99.cc` (ROM operations, hooks), `app/desc.toml` (menu data), `app/gateware.toml` (the register map), `app/sdk.toml` (what it is linked from), tests in `app/tests/`.
 
 The host's ROM aperture hands the core block-relative addresses (CHAR 0x0000, KERNAL 0x2000, BASIC 0x4000); `ti99_win.v` undoes that and
 the register `WBADD` (0x0A2) selects which GROM slot an image goes to. Anyone porting another core will meet this.
 
 ## Licence
 Mega99 files: LGPL-3.0 (`rtl/src/LICENSE-Mega99.txt`). Our files: as in LICENSING.md. See `rtl/NOTICE` and PROVENANCE.md.
+
+## F18A
+What it is for a person, where the setting is and what is not supported: the repository's README.md. How it is built, what it costs and how it was tested: docs/f18a.md; rtl/NOTICE (licence and
+changes); PROVENANCE.md (upstream commit, sha256 of every file).
+`rtl/src/f18a` is dnotq/f18a with the changes in `rtl/f18a-changes.patch`; `rtl/trx/ti99_f18a.v` is the bridge between the machine's clock (sys_clk) and the F18A's 100 MHz clock (the CPU is held
+until the F18A has taken the access); `ti99_pixw.v` has a second mode (640 x 480 straight from the F18A's RGB) and `ti99_core.v` picks the writer and the chip at reset (CFG b5). With
+`INCLUDE_F18A = 0` in `mainboard.v` the machine is upstream's.
+
+### App side
+Settings, Video tab: **Video chip**, "TMS9918A" (default) or "F18A". The gateware reads it while the machine is in reset, so a change takes effect at the next reset (Reset, Reload ROMs, or a cartridge or disk that resets); the menu says so.
+- TMS9918A: as before, the 280x240 picture, 3x.
+- F18A: a 640x480 picture (the F18A's own 60 Hz VGA raster; 256x192 software is drawn 2x inside it with a border, the 80 column text mode fills the 640 width). The Scale setting works as for any core: Integer shows it 2x (1280x960) on 1080p and 1x on 720p, Fit and Fill scale it to the screen. The app puts the picture on the layer when the machine is released after a reset, and flips the four frame buffers itself (`ti99.service`, every 10 ms: the layer's back buffer follows FB_LATEST / FRAME_SEQ as for the TMS9918A's picture), so the menu, Freeze and a reset bring the right picture back.
+- Not covered by the app: Video system (NTSC / PAL) is the HDMI rate only, as before; the F18A runs its own 60 Hz raster. When the menu closes the layer shows buffer 0 of the ring for up to one service tick (10 ms) before the newest frame is put on it (the video service cannot be told which buffer it showed).
+- Limit: the still picture of Freeze and of the overlay is read from the buffer the video service believes is shown, which with the F18A is buffer 0 of the ring and not the newest frame. The SDK's `Video::poll` does not flip an alternative picture (`ti99.service` does it by writing the layer's back buffer, which the service's own record of the shown buffer does not follow); a change in the SDK is needed, docs/f18a.md section 8, item 9.
+- A/V port: it shows the layer's buffer as for every core, so with the F18A the 640x480 picture, of which this core's scan-out sends every second line (240 lines, each line of the machine once). Seen sharp on a Commodore 1702; the monitor hides about 8 lines at the top and at the bottom.
+- The report page's "VDP address" (`TI99_VDP_ADDR`) is the TMS9918A's address register; with the F18A chosen the TMS9918A gets no access and the value does not move.

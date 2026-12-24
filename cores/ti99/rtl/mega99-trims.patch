@@ -1,3 +1,85 @@
+diff --git a/gateware/cartridge_rom.v b/gateware/cartridge_rom.v
+index 98e1495..2eadd4c 100644
+--- a/gateware/cartridge_rom.v
++++ b/gateware/cartridge_rom.v
+@@ -3,7 +3,8 @@ module cartridge_rom(input             clk,
+ 		     input	       we,
+ 		     input [3:15]      a,
+ 		     input [0:7]       d,
+-		     output reg [0:7]  q,
++		     output [0:7]      q,
++		     output	       ready,      // TRX64: low while a DDR2 line is fetched (EXT_DDR); always high otherwise
+ 
+ 		     // CROM access wishbone slave
+ 		     input [0:21]      wb_adr_i,
+@@ -13,11 +14,22 @@ module cartridge_rom(input             clk,
+ 		     input [0:0]       wb_sel_i,
+ 		     input	       wb_stb_i,
+ 		     output reg	       wb_ack_o,
+-		     input	       wb_cyc_i);
++		     input	       wb_cyc_i,
++
++		     // TRX64 (EXT_DDR = 1): the cartridge image in DDR2 behind ti99_crom_cache (rtl/trx), the host's drive port
++		     output	       ddr_req_tgl,
++		     output [25:0]     ddr_addr,
++		     output	       ddr_we,
++		     output [31:0]     ddr_wdata,
++		     output [3:0]      ddr_be,
++		     input	       ddr_done_tgl,
++		     input [127:0]     ddr_rdata);
+ 
+    parameter BANKS = 64;
++   parameter EXT_DDR = 0;                 // TRX64: 1 = no block RAM array; the image is in DDR2 (BANKS up to 256 = 2 MB)
++   parameter [25:0] DDR_BASE_W = 26'h0C00000;   // TRX64: 16-bit word address of the image (byte 0x1800000)
+ 
+-   reg [0:7] crom[0:8192*BANKS-1];
++   reg [0:7] q_arr;
+    reg	     mm = 1'b0;
+    reg	     mbx = 1'b0;
+    reg	     invbank = 1'b0;
+@@ -65,15 +77,34 @@ module cartridge_rom(input             clk,
+        default: regq = 8'h00;
+      endcase // case (wb_adr_i[20:21])
+ 
+-   always @(posedge clk) begin
+-
+-      // Read port
+-      if (cpu_array_read || wb_array_read)
+-	q <= crom[readaddr];
++   wire       flush = wb_cyc_i && wb_stb_i && wb_we_i && wb_control && wb_sel_i[0] && wb_adr_i[20:21] == 2'b00;
++   wire [0:7] q_ext;
++   generate
++      if (EXT_DDR) begin : g_ext
++	 ti99_crom_cache #(.BASE_W(DDR_BASE_W)) cache
++	   (.clk(clk), .rd(cpu_array_read), .wr(cpu_array_write), .cs(cs), .raddr(readaddr), .waddr(writeaddr), .d(d),
++	    .q(q_ext), .ready(ready), .flush(flush),
++	    .req_tgl(ddr_req_tgl), .addr(ddr_addr), .we(ddr_we), .wdata(ddr_wdata), .be(ddr_be),
++	    .done_tgl(ddr_done_tgl), .rdata(ddr_rdata));
++      end else begin : g_bram
++	 reg [0:7] crom[0:8192*BANKS-1];
++	 always @(posedge clk) begin
++	    // Read port
++	    if (cpu_array_read || wb_array_read)
++	      q_arr <= crom[readaddr];
++	    // Write port
++	    if (cpu_array_write || wb_array_write)
++	      crom[writeaddr] <= (cpu_array_write ? d : wb_dat_i);
++	 end
++	 assign ready = 1'b1;
++	 assign ddr_req_tgl = 1'b0; assign ddr_addr = 26'd0; assign ddr_we = 1'b0; assign ddr_wdata = 32'd0; assign ddr_be = 4'd0;
++	 assign q_ext = 8'h00;
++      end
++   endgenerate
++   // the app reads the array through the window only in the block RAM build; with EXT_DDR it reads DDR2 itself
++   assign q = EXT_DDR ? q_ext : q_arr;
+ 
+-      // Write port
+-      if (cpu_array_write || wb_array_write)
+-	crom[writeaddr] <= (cpu_array_write ? d : wb_dat_i);
++   always @(posedge clk) begin
+ 
+       // Control port
+       if (cs && we) begin
 diff --git a/gateware/grom_storage_bram.v b/gateware/grom_storage_bram.v
 index ac184fb..add7994 100644
 --- a/gateware/grom_storage_bram.v
@@ -155,15 +237,17 @@ index ac184fb..add7994 100644
 -
  endmodule // grom_storage_bram
 diff --git a/gateware/mainboard.v b/gateware/mainboard.v
-index ed3ce05..47656b0 100644
+index ed3ce05..c792447 100644
 --- a/gateware/mainboard.v
 +++ b/gateware/mainboard.v
-@@ -13,13 +13,23 @@ module mainboard #(
+@@ -13,13 +13,35 @@ module mainboard #(
  		   parameter	     ENABLE_HDMI_TIMING_TWEAKS = 0,
  		   // # of 8K banks to support for bank-switched cartridges
  		   parameter	     CROM_BANKS = 64,
 +		   // TRX64: 1 = the cartridge ROM is in DDR2 behind a line cache (crom_ddr_* below), CROM_BANKS up to 256
 +		   parameter	     CROM_EXT_DDR = 0,
++		   // TRX64: 1 = the F18A (rtl/trx/ti99_f18a.v) can be the video chip, chosen by enable_f18a; 0 = the TMS9918 only (as upstream)
++		   parameter         INCLUDE_F18A = 0,
  		   // set to 0 to disable PCODE card
  		   parameter         INCLUDE_PCODE = 1,
 +		   // set to 0 to leave out the TMS5200 speech synthesizer
@@ -179,10 +263,20 @@ index ed3ce05..47656b0 100644
  		 input			   ext_reset,
 +		 input [1:0]		   clk_mode,   // the host's System Mode (clkgen_nco.v)
 +		 input			   clk_hold,   // pause (clkgen_nco.v)
++		 // TRX64: the F18A (INCLUDE_F18A = 1): the chip in force (static while the machine runs), its 100 MHz clock and 25 MHz enable, its VGA picture
++		 input			   enable_f18a,
++		 input			   f18a_clk,
++		 output			   f18a_ce,
++		 output			   f18a_blank,
++		 output			   f18a_hsync,
++		 output			   f18a_vsync,
++		 output [0:3]		   f18a_red,
++		 output [0:3]		   f18a_grn,
++		 output [0:3]		   f18a_blu,
  		 output			   sys_reset,
  		 input			   reset_9900,
  		 input			   reset_9901,
-@@ -96,7 +106,16 @@ module mainboard #(
+@@ -96,7 +118,16 @@ module mainboard #(
  		 output [0:3]		   dma_sel_o,
  		 output			   dma_stb_o,
  		 input			   dma_ack_i,
@@ -200,7 +294,7 @@ index ed3ce05..47656b0 100644
  
     wire	       reset;
     wire	       vdp_clk_en_next;
-@@ -119,6 +138,7 @@ module mainboard #(
+@@ -119,6 +150,7 @@ module mainboard #(
     wire	       ready_sgc;
     wire	       ready_vsp;
     wire	       ready_peb;
@@ -208,16 +302,35 @@ index ed3ce05..47656b0 100644
     wire	       cruin_psi;
     wire	       cruin_peb;
     wire	       cruout;
-@@ -222,7 +242,7 @@ module mainboard #(
+@@ -126,6 +158,9 @@ module mainboard #(
+ 
+    wire	       intreq;
+    wire	       vdp_irq;
++   wire	       tms_irq, f18a_irq, ready_f18a;
++   wire [0:7]  cd_tms, cd_f18a;
++   wire	       f18a_on = (INCLUDE_F18A != 0) && enable_f18a;
+ 
+    wire [0:15] d_rom;
+    wire [0:15] d_sp;
+@@ -203,6 +238,8 @@ module mainboard #(
+    
+    assign int_in[1] = 1'b1;
+    assign int_in[2] = ~vdp_irq;
++   assign vdp_irq = f18a_on ? f18a_irq : tms_irq;
++   assign cd_vdp = f18a_on ? cd_f18a : cd_tms;
+    assign p_in[0:10] = ~11'd0;
+    assign p_in[11] = audio_in[0];
+ 
+@@ -222,7 +259,7 @@ module mainboard #(
  	       (d8_crom_valid ? d8_crom : 8'h00) |
  	       (d8_vsp_valid ? d8_vsp : 8'h00) |
  	       (d8_peb_valid ? d8_peb : 8'h00);
 -   assign sysrdy = (ready_grom | ~gs) & ready_sgc & ready_vsp & ready_peb;
-+   assign sysrdy = (ready_grom | ~gs) & ready_sgc & ready_vsp & ready_peb & ready_crom;
++   assign sysrdy = (ready_grom | ~gs) & ready_sgc & ready_vsp & ready_peb & ready_crom & ready_f18a;
  
     assign audio_mix = {audio_in[0], audio_in} + {audio_vsp[0], audio_vsp};
     assign audio_mix_sat = (audio_gate? audio_vsp :
-@@ -309,7 +329,7 @@ module mainboard #(
+@@ -309,7 +346,7 @@ module mainboard #(
  	    .cpu_clk_multiplier(cpu_clk_multiplier),
  	    .vsp_clk_multiplier(vsp_clk_multiplier),
  	    .generate_overlay_clk_en(generate_overlay_clk_en))
@@ -226,7 +339,42 @@ index ed3ce05..47656b0 100644
        .reset_out(reset),
        .vdp_clk_en(vdp_clk_en), .vdp_clk_en_next(vdp_clk_en_next),
        .vga_clk_en(vga_clk_en), .overlay_clk_en(overlay_clk_en),
-@@ -370,7 +390,10 @@ module mainboard #(
+@@ -358,19 +395,43 @@ module mainboard #(
+          .clk_en_next(vdp_clk_en_next),
+ 	 .sync_h(vdp_hsync), .sync_v(vdp_vsync), .cburst(vdp_cburst),
+ 	 .color(vdp_color), .color_en(vdp_color_en), .extvideo(vdp_extvideo),
+-	 .cd(q[0:7]), .cq(cd_vdp), .csr(vdp_csr), .csw(vdp_csw),
+-         .mode(a[14]), .int_pending(vdp_irq),
++	 .cd(q[0:7]), .cq(cd_tms), .csr(vdp_csr & ~f18a_on), .csw(vdp_csw & ~f18a_on),
++         .mode(a[14]), .int_pending(tms_irq),
+          .wb_adr_i(wb_adr_i[23 -: 15]), .wb_dat_i(wb_dat_i),
+ 	 .wb_dat_o(wb_dat_vdp), .wb_we_i(wb_we_i), .wb_sel_i(wb_sel_i),
+ 	 .wb_stb_i(wb_stb_vdp), .wb_ack_o(wb_ack_vdp), .wb_cyc_i(wb_cyc_i),
+ 	 .debug_vdp_addr(debug_vdp_addr));
+    
++   generate
++      if (INCLUDE_F18A) begin : g_f18a
++	 ti99_f18a f18a(.sys_clk(clk), .reset(reset|reset_9918), .enable(f18a_on),
++			.cd(q[0:7]), .cq(cd_f18a), .csr(vdp_csr), .csw(vdp_csw), .mode(a[14]),
++			.int_pending(f18a_irq), .ready(ready_f18a),
++			.f18a_clk(f18a_clk), .f18a_ce(f18a_ce), .blank(f18a_blank), .hsync(f18a_hsync), .vsync(f18a_vsync),
++			.red(f18a_red), .grn(f18a_grn), .blu(f18a_blu));
++      end else begin : g_no_f18a   // upstream: the TMS9918 is the only video chip
++	 assign cd_f18a = 8'h00;
++	 assign f18a_irq = 1'b0;
++	 assign ready_f18a = 1'b1;
++	 assign f18a_ce = 1'b0;
++	 assign f18a_blank = 1'b1;
++	 assign f18a_hsync = 1'b0;
++	 assign f18a_vsync = 1'b0;
++	 assign f18a_red = 4'h0;
++	 assign f18a_grn = 4'h0;
++	 assign f18a_blu = 4'h0;
++      end
++   endgenerate
++
+    tms9919_sgc #(.audio_bits(audio_bits))
+      sgc(.reset(reset|reset_9919), .clk(clk), .clk_en(sgc_clk_en),
  	 .d(q[0:7]), .cs(sound_sel), .we(we), .ready(ready_sgc),
  	 .audioin(audio_mix_sat), .audioout(audio_out));
  
@@ -238,7 +386,7 @@ index ed3ce05..47656b0 100644
       vsp(.reset(reset|reset_5200), .clk(clk), .clk_en(vsp_clk_en),
  	 .dd(q8), .dq(d8_vsp),
  	 .rs(enable_vsp && sbe && !a[5]), .ws(enable_vsp && sbe && a[5]),
-@@ -380,6 +403,15 @@ module mainboard #(
+@@ -380,6 +441,15 @@ module mainboard #(
  	 .wb_sel_i(wb_sel_i), .wb_stb_i(wb_stb_sprom),
  	 .wb_ack_o(wb_ack_sprom), .wb_cyc_i(wb_cyc_i));
  
@@ -254,7 +402,7 @@ index ed3ce05..47656b0 100644
     console_rom rom(.clk(clk), .cs(romen), .a(a), .q(d_rom),
  		   .wb_adr_i(wb_adr_i[23 -: 16]), .wb_dat_i(wb_dat_i),
  		   .wb_dat_o(wb_dat_rom), .wb_we_i(wb_we_i),
-@@ -416,8 +448,7 @@ module mainboard #(
+@@ -416,8 +486,7 @@ module mainboard #(
  
        end else begin
  
@@ -264,7 +412,7 @@ index ed3ce05..47656b0 100644
  			.prefetch_grom_addr(prefetch_grom_addr),
  			.do_prefetch(grom_do_prefetch),
  			.prefetch_complete(grom_prefetch_complete),
-@@ -434,14 +465,16 @@ module mainboard #(
+@@ -434,14 +503,16 @@ module mainboard #(
        end
     endgenerate
  
@@ -328,85 +476,65 @@ index 607217b..1cdb3fc 100644
     generate
        if (INCLUDE_PCODE)
  	peb_pcode pcode(.clk(clk), .grclk_en(grom_clk_en), .reset(reset),
-diff --git a/gateware/cartridge_rom.v b/gateware/cartridge_rom.v
-index 98e1495..2eadd4c 100644
---- a/gateware/cartridge_rom.v
-+++ b/gateware/cartridge_rom.v
-@@ -3,7 +3,8 @@ module cartridge_rom(input             clk,
- 		     input	       we,
- 		     input [3:15]      a,
- 		     input [0:7]       d,
--		     output reg [0:7]  q,
-+		     output [0:7]      q,
-+		     output	       ready,      // TRX64: low while a DDR2 line is fetched (EXT_DDR); always high otherwise
+diff --git a/gateware/tms9918/tms9918_vdp.v b/gateware/tms9918/tms9918_vdp.v
+index 87a05f2..3a879ff 100644
+--- a/gateware/tms9918/tms9918_vdp.v
++++ b/gateware/tms9918/tms9918_vdp.v
+@@ -98,6 +98,7 @@ module tms9918_vdp(input             reset,
+    reg	      sprite_attr_line;
+    reg	      new_sprite;
+    reg [0:3]  new_sprite_voffs;
++   reg [0:7]  sprite_yoffs;
  
- 		     // CROM access wishbone slave
- 		     input [0:21]      wb_adr_i,
-@@ -13,11 +14,22 @@ module cartridge_rom(input             clk,
- 		     input [0:0]       wb_sel_i,
- 		     input	       wb_stb_i,
- 		     output reg	       wb_ack_o,
--		     input	       wb_cyc_i);
-+		     input	       wb_cyc_i,
-+
-+		     // TRX64 (EXT_DDR = 1): the cartridge image in DDR2 behind ti99_crom_cache (rtl/trx), the host's drive port
-+		     output	       ddr_req_tgl,
-+		     output [25:0]     ddr_addr,
-+		     output	       ddr_we,
-+		     output [31:0]     ddr_wdata,
-+		     output [3:0]      ddr_be,
-+		     input	       ddr_done_tgl,
-+		     input [127:0]     ddr_rdata);
+    
+    // Register 0
+@@ -143,18 +144,6 @@ module tms9918_vdp(input             reset,
+    assign int_pending = f & ie;
+    assign extvideo = (ev && color == 0);
  
-    parameter BANKS = 64;
-+   parameter EXT_DDR = 0;                 // TRX64: 1 = no block RAM array; the image is in DDR2 (BANKS up to 256 = 2 MB)
-+   parameter [25:0] DDR_BASE_W = 26'h0C00000;   // TRX64: 16-bit word address of the image (byte 0x1800000)
+-   task automatic sprite_ymatch (input [0:7] spr_vpos,
+-				 output reg [0:3] line,
+-				 output reg valid);
+-      reg [0:7] offset;
+-      begin
+-	 offset = vpos[1:8] - spr_vpos;
+-	 if (mag)
+-	   offset = { 1'b0, offset[0:6] };
+-	 line <= offset[4:7];
+-	 valid <= (offset < (size ? 8'd16 : 8'd8));
+-      end
+-   endtask // sprite_ymatch
  
--   reg [0:7] crom[0:8192*BANKS-1];
-+   reg [0:7] q_arr;
-    reg	     mm = 1'b0;
-    reg	     mbx = 1'b0;
-    reg	     invbank = 1'b0;
-@@ -65,15 +77,34 @@ module cartridge_rom(input             clk,
-        default: regq = 8'h00;
-      endcase // case (wb_adr_i[20:21])
+    wire [0:NSPRITES]   next_in_turn;
+    wire [0:NSPRITES-1] sprvalid;
+@@ -425,7 +414,7 @@ module tms9918_vdp(input             reset,
+ 	 pattern_bits <= 8'h00;
+ 	 pattern_color <= 8'h00;
+ 	 textpos <= 10'h000;
+-	 new_sprite = 1'b0;
++	 new_sprite <= 1'b0;
+ 	 color_en <= 1'b0;
  
--   always @(posedge clk) begin
--
--      // Read port
--      if (cpu_array_read || wb_array_read)
--	q <= crom[readaddr];
-+   wire       flush = wb_cyc_i && wb_stb_i && wb_we_i && wb_control && wb_sel_i[0] && wb_adr_i[20:21] == 2'b00;
-+   wire [0:7] q_ext;
-+   generate
-+      if (EXT_DDR) begin : g_ext
-+	 ti99_crom_cache #(.BASE_W(DDR_BASE_W)) cache
-+	   (.clk(clk), .rd(cpu_array_read), .wr(cpu_array_write), .cs(cs), .raddr(readaddr), .waddr(writeaddr), .d(d),
-+	    .q(q_ext), .ready(ready), .flush(flush),
-+	    .req_tgl(ddr_req_tgl), .addr(ddr_addr), .we(ddr_we), .wdata(ddr_wdata), .be(ddr_be),
-+	    .done_tgl(ddr_done_tgl), .rdata(ddr_rdata));
-+      end else begin : g_bram
-+	 reg [0:7] crom[0:8192*BANKS-1];
-+	 always @(posedge clk) begin
-+	    // Read port
-+	    if (cpu_array_read || wb_array_read)
-+	      q_arr <= crom[readaddr];
-+	    // Write port
-+	    if (cpu_array_write || wb_array_write)
-+	      crom[writeaddr] <= (cpu_array_write ? d : wb_dat_i);
-+	 end
-+	 assign ready = 1'b1;
-+	 assign ddr_req_tgl = 1'b0; assign ddr_addr = 26'd0; assign ddr_we = 1'b0; assign ddr_wdata = 32'd0; assign ddr_be = 4'd0;
-+	 assign q_ext = 8'h00;
-+      end
-+   endgenerate
-+   // the app reads the array through the window only in the block RAM build; with EXT_DDR it reads DDR2 itself
-+   assign q = EXT_DDR ? q_ext : q_arr;
+       end else if(clk_en) begin
+@@ -457,13 +446,19 @@ module tms9918_vdp(input             reset,
  
--      // Write port
--      if (cpu_array_write || wb_array_write)
--	crom[writeaddr] <= (cpu_array_write ? d : wb_dat_i);
-+   always @(posedge clk) begin
+ 	 pattern_bits <= { pattern_bits[1:7], 1'b0 };
  
-       // Control port
-       if (cs && we) begin
+-	 new_sprite = 1'b0;
++	 new_sprite <= 1'b0;
+ 	 if (sprite_attr_line && !m1 && hpos < HACTIVE && hpos[6:8] == 3'b001)
+ 	   // Sprite VPOS attribute
+ 	   if (vdp_rdata == 8'hD0)
+ 	     sprite_attr_line <= 1'b0;
+ 	   else
+-	     sprite_ymatch(vdp_rdata, new_sprite_voffs, new_sprite);
++	     begin
++		sprite_yoffs = vpos[1:8] - vdp_rdata;
++		if (mag)
++		  sprite_yoffs = { 1'b0, sprite_yoffs[0:6] };
++		new_sprite_voffs <= sprite_yoffs[4:7];
++		new_sprite <= (sprite_yoffs < (size ? 8'd16 : 8'd8));
++	     end
+ 
+ 	 if (vpos < VACTIVE && hpos < HACTIVE) begin
+ 	    if (m1) begin

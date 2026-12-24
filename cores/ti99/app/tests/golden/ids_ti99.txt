@@ -12,6 +12,7 @@ TI-99/4A F5/settings 0 set:32K RAM card
 TI-99/4A F5/settings 1 set:CPU speed
 TI-99/4A F5/settings 2 set:Disk controller
 TI-99/4A F5/video 0 set:Video system
+TI-99/4A F5/video 1 set:Video chip
 TI-99/4A F5/input 0 set:Joystick ports
 TI-99/4A F5/input 1 set:Pad map
 TI-99/4A F5/input 2 task:Map buttons, pad 1

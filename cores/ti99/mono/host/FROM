@@ -3,6 +3,7 @@ T164 3a Q1 (Alex, 2026-11-01): "Copies instead." A change in host/ does not move
 this core only by copying it in here on purpose, then update this line. The files need not equal host/ (no lint compares them).
 T284 G7 (2026-12-04): the VIC-20 became a large core, and the TI-99/4A follows it (T284, issue #321) with the same copy; the folder is host/ as it is, the file set of cores/c264/mono/host/ (what build_mono.tcl reads; no UCI / UDP stream files).
 Edits to the copies: gideon_vhdl.tcl: the local VHDL names carry $hd/ (set by build_mono.tcl); overlay.v: the two $readmemh paths point into this folder (mem/, cores/ti99/mono/host/mem/).
+av_rgb.v: the F18A's 640 x 480 picture goes out as its 240 even lines 1:1 instead of fitted and averaged (wire dbl; 2026-12-23).
 pins.xdc already holds the A/V port's AVID pins (T265 P4), so the core has no avid_pins.xdc.
 Files:
 app_i2c.v

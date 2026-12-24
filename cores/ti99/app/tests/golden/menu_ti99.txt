@@ -28,6 +28,7 @@ area F5 TI-99/4A
     setting Disk controller = Off | On (default On, at next reset)
   tab 2 Video
     setting Video system = NTSC (60 Hz) | PAL (50 Hz) (default NTSC (60 Hz), live)
+    setting Video chip = TMS9918A | F18A (default TMS9918A, at next reset)
   tab 3 Input
     setting Joystick ports = Normal | Swapped (default Normal, live)
     setting Pad map = Default | Custom (default Default, live)

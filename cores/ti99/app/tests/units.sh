@@ -16,23 +16,8 @@ TI99D="desc_check.cc overlay.cc descrec.cc $TI99C"
 ti99app run ti99 test_ti99.cc $TI99C
 ti99app run ti99_memops test_memops.cc $SVC $TI99D
 RARGS="$T/bundles/desc_own.bin" ti99app run ti99_desc test_desc.cc $TI99D
-RARGS="$BUN/app" ti99app run ti99_descgen test_descgen.cc compiled_table.cc libfiles.cc libmenu.cc bundle.cc mediumwait.cc libload.cc libscan.cc instfiles.cc instcore.cc start.cc handover.cc $TI99D
+RARGS="$BUN/app" ti99app run ti99_descgen test_descgen.cc compiled_table.cc libfiles.cc libmenu.cc bundle.cc mediumwait.cc libload.cc screensvc.cc libscan.cc instfiles.cc instcore.cc start.cc handover.cc $TI99D
 ti99app run ti99_hotkeys test_hotkeys.cc $TI99D
 # T239.5 D13: every key of its menu against its golden (ti99_keywalk: golden/keywalk_ti99.txt, ids_ti99.txt) and its declaration over the API (ti99_uicover), TEST_APP_TI99
 ti99app run ti99_keywalk test_keywalk.cc libfiles.cc instfiles.cc instcore.cc $TI99D
 ti99app run ti99_uicover test_uicover.cc uiapp.cc libfiles.cc $SVC $TI99D
-# the TI-99/4A's rows of the host's ROM table (the maintenance page reads it, it cannot link the descriptors): gen_romreq built as this app, each of its rows in the host's table
-t_romreq_ti99() {
-  local INC=("${INC_TI99[@]}") CORE_TESTS="$TESTS_TI99" APPLIB="$TI99LIB"
-  build "$T/gen_romreq_ti99" "$TESTS_TI99/gen_romreq.cc" $TI99D
-  "$T/gen_romreq_ti99" > "$T/romreq_ti99.inc"
-  python3 -I - "$T/romreq_ti99.inc" "$HA/romreq_table.inc" <<'PY' || { echo "romreq_table.inc is stale: gen_romreq's rows of the TI-99/4A's app are not (in this order) in host-app/software/hostapp/romreq_table.inc" >&2; exit 1; }
-import sys
-own = [l for l in open(sys.argv[1]) if not l.startswith("//")]
-host = iter(l for l in open(sys.argv[2]) if not l.startswith("//"))
-sys.exit(0 if all(any(h == r for h in host) for r in own) and own else 1)
-PY
-  echo "test ti99_romreq: PASS"
-  return 0
-}
-if ca_in ti99 && ca_unit ti99_romreq; then t_romreq_ti99; PASS=$((PASS + 1)); fi

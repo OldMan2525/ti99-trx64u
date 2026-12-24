@@ -5,8 +5,8 @@ module tb_pixw;
   reg [2:0] div = 0; reg ce = 0; reg [3:0] colr = 0; reg hb = 1, vb = 1;
   wire ftgl; wire [7:0] latest, seq; wire [15:0] over;
   wire [26:0] ea; wire [2:0] ecmd; wire een; reg erdy = 1; wire [127:0] ewd; wire [15:0] emask; wire ewr;
-  ti99_pixw dut(.sys_clk(sclk),.sys_rst(1'b0),.ce_pix(ce),.colour(colr),.hblank(hb),.vblank(vb),.frame_tgl(ftgl),.latest(latest),.seq(seq),.overruns(over),
-    .dbgw(128'd0),.fb_base(32'h01D00000),.fb_stride(32'h00100000),.ui_clk(uclk),.ui_rst(1'b0),.e_addr(ea),.e_cmd(ecmd),.e_en(een),.e_rdy(erdy),.e_wdf_data(ewd),.e_wdf_mask(emask),.e_wdf_wren(ewr));
+  ti99_pixw dut(.sys_clk(sclk),.sys_rst(1'b0),.ce_pix(ce),.colour(colr),.rgb(16'h0000),.hblank(hb),.vblank(vb),.frame_tgl(ftgl),.latest(latest),.seq(seq),.overruns(over),
+    .dbgw(128'd0),.fb_base(32'h01D00000),.fb_stride(32'h00100000),.ui_clk(uclk),.ui_rst(1'b0),.grant(1'b1),.busy(),.e_addr(ea),.e_cmd(ecmd),.e_en(een),.e_rdy(erdy),.e_wdf_data(ewd),.e_wdf_mask(emask),.e_wdf_wren(ewr));
   // DDR2 model: 128-bit words, address in 16-bit units
   reg [127:0] mem [0:(1<<22)-1];
   always @(posedge uclk) begin

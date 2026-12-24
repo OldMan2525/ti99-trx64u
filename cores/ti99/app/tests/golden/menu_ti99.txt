@@ -26,9 +26,11 @@ area F5 TI-99/4A
     setting 32K RAM card = Off | On (default On, at next reset)
     setting CPU speed = Normal (3 MHz) | Fast (default Normal (3 MHz), live)
     setting Disk controller = Off | On (default On, at next reset)
+    setting Speech synthesizer = Off | On (default On, at next reset)
   tab 2 Video
     setting Video system = NTSC (60 Hz) | PAL (50 Hz) (default NTSC (60 Hz), live)
     setting Video chip = TMS9918A | F18A (default TMS9918A, at next reset)
+    setting F18A on A/V port = Sharp | Fit (default Sharp, live)
   tab 3 Input
     setting Joystick ports = Normal | Swapped (default Normal, live)
     setting Pad map = Default | Custom (default Default, live)

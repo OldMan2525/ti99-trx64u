@@ -10,6 +10,9 @@
 Changes for v0.3.3: `cores/ti99/tools/register_ti99.py` (registers the large core in a v0.3.3 tree); the app's unit tests merged with v0.3.3's
 (Power cycle / Power off in F8, T305) and their goldens regenerated; `mono/core.toml` version 0.3.3.
 
+Changes after 0.3.7 (speech, Fit): `rtl/trx/ti99_vsp.v`, `rtl/trx/ti99_drvmux.v` (ours), Mega99's `tms5200_crom.v` and `tms5200_prom.v` with their tables inline, `mainboard.v` INCLUDE_VSP = 2; `mono/host/av_rgb.v`, `hdmi_out.v`,
+`top.v` (r_fit). No speech ROM is included.
+
 Changes for 0.3.7: the overlay moved from host v0.3.3 to v0.3.7 (d33b827f, SDK 0.7.2): `register_ti99.py` for that tree, `mono/core.toml` without `contract`, `app/sdk.toml` without the block `partition`, the app's
 tests follow the host's (`menu_build`, `screensvc.cc`; no `ti99_romreq`, the host has no table rows of this core any more). The version is the host's, as README.md "Versioning" says; the F18A was prepared as 0.3.4.
 

@@ -30,6 +30,8 @@
 // TI-99/4A (this copy only, 2026-12-23): the F18A's 640 x 480 picture holds every line of the machine twice. The fit above averaged lines of two DIFFERENT machine lines in half of its 224 rows
 // (fuzzy text on a 1702). It goes out as its 240 even lines, 1:1 and not averaged, as the TMS9918A's 280 x 240. `dbl` below: 640 x 480 AND a buffer at or above 0x01000000 (the core's DDR2
 // window); the application's own buffers (its menu is 640 x 480 too when HDMI runs 480p) lie below that and keep the fit. sim/run_avscan.sh compares this file with the host's.
+// r_fit (the setting "F18A on A/V port" = Fit, 2026-12-24): a CRT hides about 8 of the 240 lines at the top and at the bottom. With r_fit = 1 the F18A's 240 lines go into the FIT rows (224 at
+// 60 Hz) by leaving out one line in 15, spread evenly; no two lines are averaged. At 50 Hz all 240 lines are inside what a TV shows, so nothing is left out. Every other picture is as with 0.
 module av_rgb #(
     parameter PORT = 1,                 // 1: av_port inside (r_o ... fb); 0: its inputs on x_* (the core's top owns the port)
     parameter AW   = 7,                 // T259 D30: a line RAM pair holds 2^AW words of 128 bit (a source line of up to 8 x 2^AW pixels in format 1, 4 x 2^AW in format 2);
@@ -41,6 +43,7 @@ module av_rgb #(
     input  wire         cpu_clk,
     input  wire [1:0]   r_mode,
     input  wire [1:0]   r_std,
+    input  wire         r_fit,          // TI-99/4A: 1 = the F18A's picture fitted into the rows a TV shows (top of the file), 0 = all 240 lines
     input  wire [1:0]   r_col,          // T259 D32: the colour system, independent of the rate: 0 Auto (60 Hz and System Mode NTSC-50: NTSC, else PAL), 1 NTSC, 2 PAL, 3 as 0
     // the pixel layer's registers (cpu_clk) and their commit toggles
     input  wire [6:0]   r_ctrl,
@@ -72,6 +75,8 @@ module av_rgb #(
 );
     // ---- crossings into sys_clk
     (* ASYNC_REG = "TRUE" *) reg [5:0] mo1 = 6'd0, mo2 = 6'd0;
+    (* ASYNC_REG = "TRUE" *) reg [1:0] fit_s = 2'b00;
+    always @(posedge clk) fit_s <= {fit_s[0], r_fit};
     (* ASYNC_REG = "TRUE" *) reg [2:0] s_cfg = 3'd0, s_fr = 3'd0, s_bk = 3'd0, s_dn = 3'd0;
     always @(posedge clk) begin
         mo1 <= {r_col, r_std, r_mode}; mo2 <= mo1;
@@ -149,6 +154,8 @@ module av_rgb #(
     wire [10:0] over  = hs_n - act_x;
     wire [8:0]  FIT   = s60 ? 9'd224 : 9'd272;               // T259 D23: rows a TV shows (the 60 Hz menu lost its top and foot bars)
     wire        fit_n = two_n && hs_n > {2'b00, FIT};       // a tall source: fitted, not cropped
+    wire        fit1  = dbl && fit_s[1] && h_e > {2'b00, FIT};      // the F18A's 240 lines into FIT rows, single lines
+    reg         f_fit1 = 1'b0;
     reg  [10:0] f_h = 11'd0;                                 // source lines (the fit's accumulator step)
     always @(posedge clk) if (hc == 12'd0 && ly == 9'd3) begin
         f_en   <= on && c_ctrl[0] && (c_ctrl[3:1] == 3'd1 || fmt2_c) && c_w != 10'd0 && c_h != 11'd0 && n_fits;
@@ -156,8 +163,9 @@ module av_rgb #(
         f_two  <= two_n;
         f_w    <= c_w;
         f_n    <= n_new;
-        f_rows <= fit_n ? FIT : crop ? ACT : hs_n[8:0];
-        f_top  <= fit_n ? (ACT - FIT) >> 1 : crop ? 9'd0 : (ACT - hs_n[8:0]) >> 1;
+        f_fit1 <= fit1;
+        f_rows <= (fit_n || fit1) ? FIT : crop ? ACT : hs_n[8:0];
+        f_top  <= (fit_n || fit1) ? (ACT - FIT) >> 1 : crop ? 9'd0 : (ACT - hs_n[8:0]) >> 1;
         f_src0 <= (crop && !two_n) ? {1'b0, over[10:1]} : 11'd0;
         f_h    <= h_e;
         f_stride <= st_e;
@@ -175,14 +183,18 @@ module av_rgb #(
     reg  [11:0] vacc = 12'd0;
     wire [11:0] vt   = vacc + {1'b0, f_h} - {2'b00, f_rows, 1'b0};
     wire        k3   = f_two && (vt >= {3'b000, f_rows});
+    // f_fit1: a step of one line a row, two when the accumulator passes f_rows (it starts at half: the first line left out is in the middle of the first 15)
+    wire [11:0] vt1  = vacc + {1'b0, f_h} - {3'b000, f_rows};
+    wire        k2   = f_fit1 && (vt1 >= {3'b000, f_rows});
     always @(posedge clk) begin
-        if (hc == 12'd1 && ly == 9'd3) begin la <= f_show; kk <= f_src0; vacc <= 12'd0; end
+        if (hc == 12'd1 && ly == 9'd3) begin la <= f_show; kk <= f_src0; vacc <= f_fit1 ? {4'd0, f_rows[8:1]} : 12'd0; end
         else if (kk != 11'd0) begin la <= la + st16; kk <= kk - 11'd1; end
         if (hc == 12'd8 && f_en && (ly + 9'd1 >= VA0) && ln_in) begin
             a_rq_addr <= la; a_rq_stride <= f_stride; a_rq_n <= f_n; a_rq_two <= f_two; a_rq_pair <= ln[0];
             a_rq_tgl <= ~a_rq_tgl;
-            la <= la + (f_two ? {6'd0, f_stride[15:4], 1'b0} : st16) + (k3 ? st16 : 23'd0);
+            la <= la + (f_two ? {6'd0, f_stride[15:4], 1'b0} : st16) + (k3 || k2 ? st16 : 23'd0);
             if (f_two) vacc <= k3 ? vt - {3'b000, f_rows} : vt;
+            else if (f_fit1) vacc <= k2 ? vt1 - {3'b000, f_rows} : vt1;
         end
     end
     reg ok0 = 1'b0, ok1 = 1'b0;                          // pair 0 / 1 holds the line of the window line that reads it

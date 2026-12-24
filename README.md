@@ -18,6 +18,7 @@ No ROM is in this repository or in the `.cor`. Put your own in `/cores/ti99/roms
 | `994a_rom_hb.u610`, `994a_rom_lb.u611` | 4 KB each | the console (required) |
 | `994a_grom0.u500`, `994a_grom1.u501`, `994a_grom2.u502` | 6 KB each | the console (required) |
 | `fdc_dsr.u26`, `fdc_dsr.u27` (MAME set `ti99_fdc`) | 4 KB each | disks (optional; without them DSK1-3 don't exist) |
+| `cd2325a.vsm`, `cd2326a.vsm` (MAME set `ti99_speech`) | 16 KB each | speech (optional; without them programs find no speech synthesizer). One 32 KB `spchrom.bin` works too |
 
 ## What it does
 - Cartridges `.rpk` (MAME), `.m99` (MiSTer) and `.bin` sets, up to 2 MB of ROM (FinalGROM-sized images), kept in DDR2 behind a 4 KB cache.
@@ -25,6 +26,7 @@ No ROM is in this repository or in the `.cor`. Put your own in `/cores/ti99/roms
 - Cassette CS1: plays `.tap` and `.wav`; `SAVE CS1` is recorded and "Tape: Save recording" writes a `.tap`.
 - Video system setting: NTSC (60 Hz, default) or PAL (50 Hz) on HDMI; the A/V port's menu is 60 Hz either way.
 - Video chip setting: the TMS9918A (default, as before) or the **F18A** (see below).
+- Speech synthesizer setting: On (default) or Off, taken at the next reset. The TI speech module's TMS5200, from Mega99; its vocabulary ROM is yours to add (above) and is kept in DDR2. New, not yet tested on a board.
 - Joysticks: the C64U's two DB9 ports and USB pads (Xbox-style; "Pad map", "Map buttons" in the Input tab).
 
 Known limits: cartridges over 2 MB are refused; no GROM-emulating boards (`gromemu`), nothing written back to a cartridge's flash; the F18A has the limits
@@ -48,9 +50,9 @@ The F18A is Matthew Hagerty's enhanced replacement for the TMS9918A video chip. 
   F18A's own power-on banner (version text, top left) shows for about six seconds after every reset (the banner of the original, unchanged).
 - **Limits with the F18A.** The still picture of Freeze and of the overlay shows an old buffer of the picture ring (the SDK cannot be told which buffer the F18A's picture is in; docs/f18a.md section 8,
   item 9). The A/V port shows every second line of the 640x480 picture (each line of the machine once, 240 lines, as sharp as the TMS9918A's); a program with 480 different lines (the F18A's 9938 modes) shows half of them there. A CRT hides the outermost lines behind its bezel (about 8 at the top and 8 at the bottom on a Commodore 1702): only border for the usual 192 line picture, but a program that
-  fills all 240 lines (the F18A's 30 rows, F18A Karts) loses them there; HDMI shows them all. The core menu's report page shows the TMS9918A's VDP address, which does not move with the F18A.
+  fills all 240 lines (the F18A's 30 rows, F18A Karts) loses them there; HDMI shows them all. The setting **F18A on A/V port** (Video tab): Sharp (default) as described, or Fit, which leaves out one line in 15 so that the whole picture is seen (nothing is averaged, but text looks slightly uneven).
+  The core menu's report page shows the TMS9918A's VDP address, which does not move with the F18A.
   Freeze stops the CPU but not the F18A: a GPU program that is running goes on and can change the picture and the video memory while the machine is frozen.
-- **No speech.** The speech synthesizer is not in this core (with either chip): programs that speak, F18A Karts among them, run without the voice.
 - **Tested so far.** A first test on a C64 Ultimate (2026-12-23): TI BASIC runs with the F18A and all 15 screen colours are right; F18A Karts runs; the title screen is sharp on the A/V port (Commodore 1702) with either chip,
   in the same colours. The rest is checked in simulation (docs/f18a.md sections 6 to 9); more F18A software, repeated switches between the chips and Freeze are on the board test list, `cores/ti99/docs/f18a-board-test.md`.
 

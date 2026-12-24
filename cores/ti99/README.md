@@ -41,7 +41,9 @@ reported in the core menu.
 
 ## Not tested yet / not done
 - Sound (TMS9919 and speech), joysticks, the turbo and 32K RAM card settings.
-- Cartridges over 2 MB of ROM, GROM-emulating boards (gromemu), writing back to a cartridge's flash, the p-code card; the TIPI and speech parts are left out of the build.
+- Cartridges over 2 MB of ROM, GROM-emulating boards (gromemu), writing back to a cartridge's flash, the p-code card; the TIPI part is left out of the build.
+- Speech (CFG b6): Mega99's TMS5200 with the vocabulary ROM in DDR2 at byte 0x1A00000 (`rtl/trx/ti99_vsp.v`), behind the cartridge cache's port (`rtl/trx/ti99_drvmux.v`). `sim/run_speech.sh` compares it clock by clock
+  with Mega99's own block RAM version, `sim/run_speechcore.sh` lets the TMS9900 read the ROM's header in the whole core. Not yet heard on a board.
 - Disk, cassette and `.bin` cartridges are built and checked in simulation and in the app's unit tests only (see above).
 - PAL / NTSC timing in all four System Modes (the clock follows the System Mode, but only one mode was run on a screen).
 
@@ -70,5 +72,5 @@ Settings, Video tab: **Video chip**, "TMS9918A" (default) or "F18A". The gatewar
 - F18A: a 640x480 picture (the F18A's own 60 Hz VGA raster; 256x192 software is drawn 2x inside it with a border, the 80 column text mode fills the 640 width). The Scale setting works as for any core: Integer shows it 2x (1280x960) on 1080p and 1x on 720p, Fit and Fill scale it to the screen. The app puts the picture on the layer when the machine is released after a reset, and flips the four frame buffers itself (`ti99.service`, every 10 ms: the layer's back buffer follows FB_LATEST / FRAME_SEQ as for the TMS9918A's picture), so the menu, Freeze and a reset bring the right picture back.
 - Not covered by the app: Video system (NTSC / PAL) is the HDMI rate only, as before; the F18A runs its own 60 Hz raster. When the menu closes the layer shows buffer 0 of the ring for up to one service tick (10 ms) before the newest frame is put on it (the video service cannot be told which buffer it showed).
 - Limit: the still picture of Freeze and of the overlay is read from the buffer the video service believes is shown, which with the F18A is buffer 0 of the ring and not the newest frame. The SDK's `Video::poll` does not flip an alternative picture (`ti99.service` does it by writing the layer's back buffer, which the service's own record of the shown buffer does not follow); a change in the SDK is needed, docs/f18a.md section 8, item 9.
-- A/V port: it shows the layer's buffer as for every core, so with the F18A the 640x480 picture, of which this core's scan-out sends every second line (240 lines, each line of the machine once). Seen sharp on a Commodore 1702; the monitor hides about 8 lines at the top and at the bottom.
+- A/V port: it shows the layer's buffer as for every core, so with the F18A the 640x480 picture, of which this core's scan-out sends every second line (240 lines, each line of the machine once). Seen sharp on a Commodore 1702; the monitor hides about 8 lines at the top and at the bottom. With "F18A on A/V port" = Fit (CFG b7, read by `mono/host/top.v`) the 240 lines go into 224 rows, one line in 15 left out.
 - The report page's "VDP address" (`TI99_VDP_ADDR`) is the TMS9918A's address register; with the F18A chosen the TMS9918A gets no access and the value does not move.

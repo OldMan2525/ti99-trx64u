@@ -107,6 +107,21 @@ sizes = [4096]
 required = false
 put_op = "ti99.put_dsr1"
 
+# optional: the speech synthesizer's vocabulary (MAME's ti99_speech, two 16 KB chips), or one 32 KB file spchrom.bin with both; it goes into DDR2. Without it a program finds no synthesizer
+[[rom]]
+role = "Speech ROM (low)"
+names = ["cd2325a.vsm", "cd2325a.bin", "spchrom.bin"]
+sizes = [16384, 32768]
+required = false
+put_op = "ti99.put_vsm0"
+
+[[rom]]
+role = "Speech ROM (high)"
+names = ["cd2326a.vsm", "cd2326a.bin"]
+sizes = [16384]
+required = false
+put_op = "ti99.put_vsm1"
+
 # ---- settings: the bits of machine.cfg
 [[core_setting]]
 key = "32K RAM card"
@@ -158,6 +173,23 @@ group = "video"
 values = ["TMS9918A", "F18A"]
 when = "reset"
 reg_bind = { reg = "machine.cfg", shift = 5, mask = 1 }
+
+# CFG b6: the speech synthesizer (the module at >9000 / >9400), read by the gateware while the machine is in reset
+[[core_setting]]
+key = "Speech synthesizer"
+values = ["Off", "On"]
+default = 1
+when = "reset"
+reg_bind = { reg = "machine.cfg", shift = 6, mask = 1 }
+
+# CFG b7: the F18A's picture on the A/V port: Sharp sends all 240 lines (a CRT hides about 8 at the top and at the bottom), Fit leaves out one line in 15 so that all of the picture is seen
+# (mono/host/av_rgb.v r_fit). HDMI and the TMS9918A do not change
+[[core_setting]]
+key = "F18A on A/V port"
+group = "video"
+values = ["Sharp", "Fit"]
+when = "live"
+reg_bind = { reg = "machine.cfg", shift = 7, mask = 1 }
 
 # ---- tasks
 [[task]]

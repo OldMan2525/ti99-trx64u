@@ -547,6 +547,9 @@ module top #(
     assign cw_re = cw_re_r;
     assign cw_addr = cw_addr_r;
     assign cw_wdata = cw_wdata_r;
+    // TI-99/4A: machine.cfg b7 (0x0A1 of the core's window, cores/ti99/app/gateware.toml `av_fit`) is a matter of the A/V port, not of the core: taken off the same register write
+    reg         ti_av_fit = 1'b0;
+    always @(posedge cpu_clk) if (cw_we_r && cw_addr_r == 17'h000A1) ti_av_fit <= cw_wdata_r[7];
     wire [7:0]  cw_wdata, cw_rdata, cart_ee_wdata, cart_ee_rdata;
     wire [10:0] cart_ee_addr;
     wire        cart_fl_enable, cart_evt_tgl, cart_fl_ack_tgl, cart_inval_tgl, cart_ee_tgl;
@@ -1433,7 +1436,7 @@ module top #(
     wire        gt_ready, video_locked_s;
     hdmi_out #(.SMOOTH(1)) hout (
         .clk50(clk50), .cpu_clk(cpu_clk), .sys_clk(sys_clk), .vmode_sys(vmode_sys),
-        .cdce_rst(por_rst | ~clocks_ok), .gt_rst(gt_rst), .c64_type(1'b0), .fam_v60(mc_cdce_v60), .core_decouple(core_decouple),
+        .cdce_rst(por_rst | ~clocks_ok), .gt_rst(gt_rst), .c64_type(1'b0), .av_fit(ti_av_fit), .fam_v60(mc_cdce_v60), .core_decouple(core_decouple),
         .refclk_p(HDMI_REFCLK_P), .refclk_n(HDMI_REFCLK_N),
         .data_p(HDMI_DATA_P), .data_n(HDMI_DATA_N), .clk_p(HDMI_CLK_P), .clk_n(HDMI_CLK_N),
         .scl_low(scl_low), .sda_low(sda_low), .i2c_done(i2c_done),

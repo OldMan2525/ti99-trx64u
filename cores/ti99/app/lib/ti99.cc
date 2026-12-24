@@ -51,9 +51,43 @@ static int op_put_grom2(CoreCtx *c, const OpArgs &a, OpOut &o) { return put_at(c
 // the disk controller's DSR (MAME's ti99_fdc: two 4 KB halves) into the 8 KB DSR ROM of Mega99's peb_fdc, wishbone 0x800000
 static int op_put_dsr0(CoreCtx *c, const OpArgs &a, OpOut &o)  { return put_at(c, a, TI99_HI_FDC, 0x00, 0x0000, TI99_ROM_BYTES, "disk controller DSR (u26)", o); }
 static int op_put_dsr1(CoreCtx *c, const OpArgs &a, OpOut &o)  { return put_at(c, a, TI99_HI_FDC, 0x00, 0x1000, TI99_ROM_BYTES, "disk controller DSR (u27)", o); }
+// the speech synthesizer's vocabulary (MAME's ti99_speech: cd2325a.vsm, cd2326a.vsm, 16 KB each) into DDR2, where the core reads it (rtl/trx/ti99_vsp.v). The chip sends a byte's low bit first, so
+// MAME's files start with 55 for the header >AA the TI reads. A dump in the TI's order starts with AA (spchrom.bin, both halves in one file): its bytes are turned round. The order of the
+// first half is taken for the second one too, which has no header.
+static bool vsm_turn;
+static int put_vsm(CoreCtx *c, const OpArgs &a, int half, OpOut &o)
+{
+    static uint8_t buf[1024], back[1024];
+    const uint32_t size = a.len(0);
+    if (size != TI99_VSM_BYTES && !(half == 0 && size == 2 * TI99_VSM_BYTES)) {
+        snprintf(o.msg, o.msglen, "speech ROM: %u bytes, the machine takes %u", (unsigned)size, (unsigned)TI99_VSM_BYTES);
+        return OPE_FAILED;
+    }
+    const uint8_t *p = a.p(0);
+    if (half == 0) vsm_turn = p[0] == 0xAA;
+    for (uint32_t at = 0; at < size; at += sizeof(buf)) {
+        for (uint32_t i = 0; i < sizeof(buf); i++) {
+            uint8_t v = p[at + i];
+            if (vsm_turn) { v = (uint8_t)((v >> 4) | (v << 4)); v = (uint8_t)(((v & 0xCC) >> 2) | ((v & 0x33) << 2)); v = (uint8_t)(((v & 0xAA) >> 1) | ((v & 0x55) << 1)); }
+            buf[i] = v;
+        }
+        const uint32_t to = TI99_SPEECH_DDR + half * TI99_VSM_BYTES + at;
+        c->io->ddr_write(to, buf, sizeof(buf));
+        c->io->ddr_read(to, back, sizeof(back));
+        if (memcmp(back, buf, sizeof(buf))) { snprintf(o.msg, o.msglen, "speech ROM: read-back from DDR2 differs at +%05X", (unsigned)(half * TI99_VSM_BYTES + at)); return OPE_FAILED; }
+    }
+    return OPE_OK;
+}
+static int op_put_vsm0(CoreCtx *c, const OpArgs &a, OpOut &o) { return put_vsm(c, a, 0, o); }
+static int op_put_vsm1(CoreCtx *c, const OpArgs &a, OpOut &o) { return put_vsm(c, a, 1, o); }
+static void speech_clear(CoreCtx *c)      // no vocabulary: zeros, so a program that looks for the header >AA finds no synthesizer
+{
+    static const uint8_t zero[1024] = { 0 };
+    for (uint32_t at = 0; at < 2 * TI99_VSM_BYTES; at += sizeof(zero)) c->io->ddr_write(TI99_SPEECH_DDR + at, zero, sizeof(zero));
+}
 static const ArgSpec rom_arg[] = { ARG_BLOB("data") };
 
-static const RomSpec roms[7] = {
+static const RomSpec roms[9] = {
     { "Console ROM (high bytes)", { "994a_rom_hb.u610", "994a_rom_hb.bin", "994a_rom_hb", 0 }, { TI99_ROM_BYTES, 0 }, true, 0, "ti99.put_hb" },
     { "Console ROM (low bytes)",  { "994a_rom_lb.u611", "994a_rom_lb.bin", "994a_rom_lb", 0 }, { TI99_ROM_BYTES, 0 }, true, 0, "ti99.put_lb" },
     { "GROM 0 (system)",   { "994a_grom0.u500", "994a_grom0.bin", "994a_grom0", 0 }, { TI99_GROM_BYTES, 0 }, true, 0, "ti99.put_grom0" },
@@ -62,6 +96,9 @@ static const RomSpec roms[7] = {
     // optional: without them the disk controller has no DSR and the console does not see it (DSK1-3 do not exist)
     { "Disk controller DSR (low)",  { "fdc_dsr.u26", "fdc_dsr_u26.bin", 0 }, { TI99_ROM_BYTES, 0 }, false, 0, "ti99.put_dsr0" },
     { "Disk controller DSR (high)", { "fdc_dsr.u27", "fdc_dsr_u27.bin", 0 }, { TI99_ROM_BYTES, 0 }, false, 0, "ti99.put_dsr1" },
+    // optional: without them a program finds no speech synthesizer
+    { "Speech ROM (low)",  { "cd2325a.vsm", "cd2325a.bin", "spchrom.bin", 0 }, { TI99_VSM_BYTES, 2 * TI99_VSM_BYTES, 0 }, false, 0, "ti99.put_vsm0" },
+    { "Speech ROM (high)", { "cd2326a.vsm", "cd2326a.bin", 0 }, { TI99_VSM_BYTES, 0 }, false, 0, "ti99.put_vsm1" },
 };
 
 // ---- settings: the bits of CFG ------------------------------------------------------------------------------------------------------------------
@@ -82,7 +119,11 @@ static const char *const vsys_names[] = { "NTSC (60 Hz)", "PAL (50 Hz)" };
 // "Video chip" (CFG b5, read by the gateware while the machine is in reset): the TMS9918A (280 x 240) or the F18A (640 x 480); last, so stored values keep their meaning
 static const char *const vchip_names[] = { "TMS9918A", "F18A" };
 static const RegBind b_chip = { TI99_CFG, 5, 1, 0 };
-static const Setting settings[7] = {
+// "Speech synthesizer" (CFG b6, read in reset as well) and "F18A on A/V port" (CFG b7, mono/host/top.v: Sharp = all 240 lines, Fit = one line in 15 left out, so that a CRT shows the whole picture)
+static const char *const avfit_names[] = { "Sharp", "Fit" };
+static const RegBind b_speech = { TI99_CFG, 6, 1, 0 };
+static const RegBind b_avfit  = { TI99_CFG, 7, 1, 0 };
+static const Setting settings[9] = {
     { "32K RAM card", onoff_names, 2, 1, WHEN_RESET, 0, &b_ram },
     { "CPU speed", cpu_names, 2, 0, WHEN_LIVE, 0, &b_turbo },
     { "Joystick ports", joy_names, 2, 0, WHEN_LIVE, 0, &b_swap, 0, "input" },        // T273: the joystick row of every core, in the Input tab
@@ -90,6 +131,8 @@ static const Setting settings[7] = {
     { "Pad map", padmap_names, 2, 0, WHEN_LIVE, "pad.set_map", 0, 0, "input" },
     { "Video system", vsys_names, 2, 0, WHEN_LIVE, "ti99.set_system", 0, 0, "video" },
     { "Video chip", vchip_names, 2, 0, WHEN_RESET, 0, &b_chip, 0, "video" },
+    { "Speech synthesizer", onoff_names, 2, 1, WHEN_RESET, 0, &b_speech },
+    { "F18A on A/V port", avfit_names, 2, 0, WHEN_LIVE, 0, &b_avfit, 0, "video" },
 };
 static const ArgSpec int01_arg[] = { ARG_INT("value", 0, 1) };
 static int op_set_system(CoreCtx *c, const OpArgs &a, OpOut &)
@@ -1031,6 +1074,8 @@ static int ti99_init(CoreCtx *c, char *, int)
     c->io->mode_reset(true);
     static bool cart_ddr_cleared;
     if (!cart_ddr_cleared && !ti99_state(c)->cart) { cart_clear(c); cart_ddr_cleared = true; }   // DDR2 holds anything at power-up: no false cartridge header
+    static bool speech_ddr_cleared;
+    if (!speech_ddr_cleared) { speech_clear(c); speech_ddr_cleared = true; }                      // before the first load of the ROMs
     return 0;
 }
 static int ti99_release(CoreCtx *c, char *, int)
@@ -1053,6 +1098,8 @@ static void ti99_register(OpRegistry &r)
     r.add_op("ti99.put_grom2", rom_arg, 1, op_put_grom2);
     r.add_op("ti99.put_dsr0", rom_arg, 1, op_put_dsr0);
     r.add_op("ti99.put_dsr1", rom_arg, 1, op_put_dsr1);
+    r.add_op("ti99.put_vsm0", rom_arg, 1, op_put_vsm0);
+    r.add_op("ti99.put_vsm1", rom_arg, 1, op_put_vsm1);
     r.add_op("ti99.mount", mount_args, 3, op_mount);
     r.add_op("ti99.eject", drive_arg, 1, op_eject);
     r.add_op("ti99.new_disk", name_arg, 1, op_new_disk);
@@ -1092,8 +1139,8 @@ const CoreDesc ti99_desc = {
     "ti99",
     "TI-99/4A Settings",
     1,
-    roms, 7,
-    settings, 7,
+    roms, 9,
+    settings, 9,
     tasks, (int)(sizeof(tasks) / sizeof(tasks[0])),
     filetypes, (int)(sizeof(filetypes) / sizeof(filetypes[0])),   // .dsk (DSK1-3), .tap / .wav (CS1), .bin / .rpk / .m99 (cartridges)
     media, (int)(sizeof(media) / sizeof(media[0])),

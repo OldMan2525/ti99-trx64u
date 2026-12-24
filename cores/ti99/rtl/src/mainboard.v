@@ -20,6 +20,7 @@ module mainboard #(
 		   // set to 0 to disable PCODE card
 		   parameter         INCLUDE_PCODE = 1,
 		   // set to 0 to leave out the TMS5200 speech synthesizer
+		   // TRX64: 2 = its vocabulary ROM is in DDR2 (vsp_rom_* below, rtl/trx/ti99_vsp.v), 1 = in block RAM (as upstream)
 		   parameter         INCLUDE_VSP = 1,
 		   // set to 0 to leave out the TIPI interface
 		   parameter         INCLUDE_TIPI = 1,
@@ -127,7 +128,13 @@ module mainboard #(
 		 output [31:0]		   crom_ddr_wdata,
 		 output [3:0]		   crom_ddr_be,
 		 input			   crom_ddr_done_tgl,
-		 input [127:0]		   crom_ddr_rdata);
+		 input [127:0]		   crom_ddr_rdata,
+
+		 // TRX64: the speech synthesizer's vocabulary ROM (INCLUDE_VSP = 2; idle otherwise)
+		 output			   vsp_rom_req,
+		 output [14:4]		   vsp_rom_addr,
+		 input			   vsp_rom_ack,
+		 input [127:0]		   vsp_rom_line);
 
    wire	       reset;
    wire	       vdp_clk_en_next;
@@ -429,7 +436,20 @@ module mainboard #(
 	 .audioin(audio_mix_sat), .audioout(audio_out));
 
    generate
-      if (INCLUDE_VSP) begin : g_vsp
+      if (INCLUDE_VSP == 2) begin : g_vsp_ddr
+
+ti99_vsp #(.audio_bits(audio_bits))
+     vsp(.reset(reset|reset_5200), .clk(clk), .clk_en(vsp_clk_en),
+	 .dd(q8), .dq(d8_vsp),
+	 .rs(enable_vsp && sbe && !a[5]), .ws(enable_vsp && sbe && a[5]),
+	 .rdy(ready_vsp), .audioout(audio_vsp),
+	 .rom_req(vsp_rom_req), .rom_addr(vsp_rom_addr), .rom_ack(vsp_rom_ack), .rom_line(vsp_rom_line));
+         assign wb_dat_sprom = 8'h00;
+         assign wb_ack_sprom = 1'b1;
+
+      end else if (INCLUDE_VSP) begin : g_vsp
+         assign vsp_rom_req = 1'b0;
+         assign vsp_rom_addr = 11'd0;
 
 tms5200_wrapper #(.audio_bits(audio_bits), .vsm_size(32768))
      vsp(.reset(reset|reset_5200), .clk(clk), .clk_en(vsp_clk_en),
@@ -442,6 +462,8 @@ tms5200_wrapper #(.audio_bits(audio_bits), .vsm_size(32768))
 	 .wb_ack_o(wb_ack_sprom), .wb_cyc_i(wb_cyc_i));
 
       end else begin : g_no_vsp   // speech synthesizer left out (saves its 32 KB ROM and ~800 LUT)
+         assign vsp_rom_req = 1'b0;
+         assign vsp_rom_addr = 11'd0;
          assign d8_vsp = 8'h00;
          assign ready_vsp = 1'b1;
          assign audio_vsp = {audio_bits{1'b0}};

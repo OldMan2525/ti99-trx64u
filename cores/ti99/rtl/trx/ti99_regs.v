@@ -3,7 +3,7 @@
 // registers as vc20_regs.vhd (ack one clock after re/we, read data registered, pixel layer page 6 forwarded). Written for this project.
 //   000-003 ID "TI99"   004 CAPS 0xC0   005 CAPS2 0x02   008-00B BUILD   010 IRQ_EN   014 IRQ_CAUSE (W1C)   020-027 DDR_CAL
 //   0A0 CTRL   b0 reset hold, b1 halt
-//   0A1 CFG    (reset value 0x0C) b0 turbo CPU, b1 swap joysticks, b2 32K RAM card, b3 disk controller, b4 1K scratchpad mirror (as Mega99)
+//   0A1 CFG    (reset value 0x0C) b0 turbo CPU, b1 swap joysticks, b2 32K RAM card, b3 disk controller, b4 1K scratchpad mirror (as Mega99), b5 video chip, b6 speech, b7 Fit on the A/V port
 //   0A2 WBADD  added to bits 15:8 of the wishbone address (ti99_win)
 //   0A3 WBHI   upper byte of the 24-bit wishbone address behind the 64 KB ROM aperture (ti99_win)
 //   0A4 STATUS b0 machine in reset, b1 held

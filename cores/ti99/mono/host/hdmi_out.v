@@ -26,6 +26,7 @@ module hdmi_out #(
     input  wire        cdce_rst,         // clk50: por_rst | ~clocks_ok; cdce_mode also restarts with every accepted mode request
     input  wire        gt_rst,           // clk50: GTP reset (the synthesizer settles for 50 ms first)
     input  wire        c64_type,
+    input  wire        av_fit,           // cpu_clk, TI-99/4A: the setting "F18A on A/V port" = Fit (av_rgb.v r_fit)
     input  wire        fam_v60,          // clk50: the System Mode's family (mode_ctl cdce_v60)
     input  wire        core_decouple,    // JTAG: a core swap; the VIC lock is taken again afterwards
 
@@ -236,7 +237,7 @@ module hdmi_out #(
 
     // ---- the A/V port: the same shown buffer at 15 kHz (the overlay's start line and the freeze text are not on it, T265 D11)
     av_rgb avr (
-        .cpu_clk(cpu_clk), .r_mode(av_mode), .r_std(av_std), .r_col(av_col),
+        .cpu_clk(cpu_clk), .r_mode(av_mode), .r_std(av_std), .r_fit(av_fit), .r_col(av_col),
         .r_ctrl(avc_ctrl), .r_w(avc_w), .r_h(avc_h), .r_stride(avc_stride), .r_front(avc_front), .r_back(avc_back),
         .cfg_tgl(avc_cfg), .front_tgl(avc_fr), .back_tgl(avc_bk),
         .pix_y(pix_y), .vmode(vmode_sys),

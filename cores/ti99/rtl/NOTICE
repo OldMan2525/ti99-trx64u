@@ -1,9 +1,9 @@
 TI-99/4A core: the machine is zeldin/Mega99 (https://github.com/zeldin/Mega99), vendored from commit 82ce2157f62688eb0cd58332b52eba0eeed77538.
 Licence: LGPL-3.0 (LICENSE-Mega99.txt in rtl/src); the Mega99 files carry no licence header, the licence is the upstream repository's; what each file states is listed below as found.
-Not vendored (artix7_hyperphy.v, the HyperRAM PHY, is in rtl/src but unused here; tms5200_crom.v reads tms5200_chirp_rom.hex, which is not in the tree: harmless while INCLUDE_VSP is 0): the board level files (tops, clock wizards, HyperRAM, MIG, QSPI, ICAP, the OpenRISC service processor and its MMIO, keyboard/PS2 front ends,
+Not vendored (artix7_hyperphy.v, the HyperRAM PHY, is in rtl/src but unused here): the board level files (tops, clock wizards, HyperRAM, MIG, QSPI, ICAP, the OpenRISC service processor and its MMIO, keyboard/PS2 front ends,
 TMDS/audio DACs) and clkgen.v, which rtl/trx/clkgen_nco.v replaces (a phase accumulator per clock enable that follows the host's System Mode, with a hold input).
 No ROM is part of this repository: the console ROM and the GROMs come from the person's stick (MAME ti99_4a set names); so does the disk controller's DSR
-(fdc_dsr.u26 / fdc_dsr.u27, MAME ti99_fdc), which is optional.
+(fdc_dsr.u26 / fdc_dsr.u27, MAME ti99_fdc) and the speech synthesizer's vocabulary (cd2325a.vsm / cd2326a.vsm, MAME ti99_speech), which are optional.
 The service processor's work for the disk controller and the cassette is done by the core's app (cores/ti99/app/lib/ti99.cc, after spsrc/main/fdc.c and
 tape.c of Mega99). rtl/trx/ti99_tape.v is written for this project after the behaviour of Mega99's gateware/spmmio_tape.v (the sample formats, the FM
 encoder of a .tap stream, the decoder of MAG OUT into bytes); it is not a copy of that file and is not in the file list below.
@@ -12,7 +12,8 @@ Changes against upstream (full diff: rtl/mega99-trims.patch):
   mainboard.v   parameters INCLUDE_VSP, INCLUDE_TIPI, NUM_GROMS; ports clk_mode and clk_hold (to the replacement clkgen); parameter CROM_EXT_DDR and the
                 ports crom_ddr_* (the cartridge ROM in DDR2), the cartridge's ready in sysrdy; parameter INCLUDE_F18A and the ports enable_f18a, f18a_*
                 (the F18A, rtl/trx/ti99_f18a.v, as the video chip instead of the TMS9918A: its CPU interface, interrupt and ready; with INCLUDE_F18A = 0 the
-                machine is upstream's)
+                machine is upstream's); INCLUDE_VSP = 2 and the ports vsp_rom_* (the speech synthesizer's vocabulary ROM in DDR2: rtl/trx/ti99_vsp.v instead of tms5200_wrapper)
+  tms5200/tms5200_crom.v, tms5200/tms5200_prom.v   the tables of upstream's tms5200_chirp_rom.hex and tms5200_parameter_rom.hex written inline instead of $readmemh (same values)
   cartridge_rom.v  parameters EXT_DDR (default 0: upstream's block RAM array) and DDR_BASE_W, output ready, ports ddr_*: with EXT_DDR = 1 the array
                 is replaced by rtl/trx/ti99_crom_cache.v (a line cache over the image in DDR2, after the cartridge path of TRX64-Ultimate)
   peb.v         parameter INCLUDE_TIPI (generate wrapper with tie-offs)
@@ -32,7 +33,7 @@ Files (path, sha256 of the file as vendored, sha256 of the pristine upstream fil
   grom_storage_dma.v  f6bc10325bd66305  f6bc10325bd66305  same  no header
   groms.v  36cdad674582d818  36cdad674582d818  same  no header
   keymatrix.v  6e619cf9c3dcfd78  6e619cf9c3dcfd78  same  no header
-  mainboard.v  085534a64f5bb050  6483607146db795e  CHANGED  no header
+  mainboard.v  db40541126541c37  6483607146db795e  CHANGED  no header
   multiplexer.v  381d3946ef3dc9ac  381d3946ef3dc9ac  same  no header
   peb_fdc.v  e7be472b24f2d59d  e7be472b24f2d59d  same  no header
   peb_pcode.v  9dca9588068fc03c  9dca9588068fc03c  same  no header
@@ -41,13 +42,13 @@ Files (path, sha256 of the file as vendored, sha256 of the pristine upstream fil
   peb.v  20c46a37b1152fd1  986b6dbcfad86826  CHANGED  no header
   scratchpad_ram.v  968603db18f65e8c  968603db18f65e8c  same  no header
   tms5200/tms5200_bstack.v  641fa530f4fa9e04  641fa530f4fa9e04  same  no header
-  tms5200/tms5200_crom.v  d1c9f4fc670b1023  d1c9f4fc670b1023  same  no header
+  tms5200/tms5200_crom.v  2d4dd54e730ff822  d1c9f4fc670b1023  CHANGED  no header
   tms5200/tms5200_dac.v  79ed835b073abbc2  79ed835b073abbc2  same  no header
   tms5200/tms5200_fifo.v  7ad0cb8b75a921fb  7ad0cb8b75a921fb  same  no header
   tms5200/tms5200_kstack.v  35b4701f4d93c043  35b4701f4d93c043  same  no header
   tms5200/tms5200_multiplier.v  a81d7a7067261d40  a81d7a7067261d40  same  no header
   tms5200/tms5200_pram.v  ae2ff40191ffc5d3  ae2ff40191ffc5d3  same  no header
-  tms5200/tms5200_prom.v  ed3e955baa2a8b51  ed3e955baa2a8b51  same  no header
+  tms5200/tms5200_prom.v  0e2aec23a7d89c86  ed3e955baa2a8b51  CHANGED  no header
   tms5200/tms5200_vsp.v  a0718cabf9d6e006  a0718cabf9d6e006  same  no header
   tms5200/tms5200_wrapper.v  10f2d7d146f50a05  10f2d7d146f50a05  same  no header
   tms5200/tms6100_vsm.v  598a23b0ae8f2259  598a23b0ae8f2259  same  no header

@@ -81,9 +81,9 @@ int main()
     CHECK_EQ(d.video.reg_fb_base, TI99_FB_BASE); CHECK_EQ(d.video.reg_fb_stride, TI99_FB_STRIDE);
     CHECK_EQ(d.freeze.reg_status, TI99_STATUS); CHECK_EQ(d.freeze.mask, TI99_ST_HELD);
 
-    // what the menu has: five ROMs and the disk controller's two DSR halves (optional), four settings on bits of CFG and three more, the tasks of the media and Map buttons,
+    // what the menu has: five ROMs, the disk controller's two DSR halves and the speech synthesizer's two chips (optional), four settings on bits of CFG and five more, the tasks of the media and Map buttons,
     // six file types (.dsk, .tap, .wav, .bin, .rpk, .m99), five media rows (DSK1-3, Tape, Cartridge)
-    CHECK_EQ(d.nroms, 7); CHECK_EQ(d.nsettings, 7); CHECK_EQ(d.ntasks, 12); CHECK_EQ(d.nfiletypes, 6); CHECK_EQ(d.nmedia, 5);
+    CHECK_EQ(d.nroms, 9); CHECK_EQ(d.nsettings, 9); CHECK_EQ(d.ntasks, 12); CHECK_EQ(d.nfiletypes, 6); CHECK_EQ(d.nmedia, 5);
     // v0.3.3 large core: "Pad map" and "Video system" appended (stored values of the first four keep their meaning), the USB pads in TI99_PAD1 / TI99_PAD2
     CHECK_STR(d.settings[4].key, "Pad map"); CHECK_STR(d.settings[4].apply, "pad.set_map");
     CHECK_STR(d.settings[5].key, "Video system"); CHECK_STR(d.settings[5].apply, "ti99.set_system"); CHECK_EQ(d.settings[5].def, 0);
@@ -91,6 +91,15 @@ int main()
     CHECK_STR(d.settings[6].key, "Video chip"); CHECK_EQ(d.settings[6].nvalues, 2); CHECK_STR(d.settings[6].values[0], "TMS9918A"); CHECK_STR(d.settings[6].values[1], "F18A");
     CHECK_EQ(d.settings[6].def, 0); CHECK_EQ(d.settings[6].when, WHEN_RESET); CHECK_STR(d.settings[6].group, "video"); CHECK(!d.settings[6].apply);
     CHECK(d.settings[6].bind != 0 && d.settings[6].bind->reg == TI99_CFG && d.settings[6].bind->shift == 5 && d.settings[6].bind->mask == 1);
+    // speech (CFG b6, on by default, at the next reset) and the F18A's picture on the A/V port (CFG b7, live, Sharp by default), appended behind it
+    CHECK_STR(d.settings[7].key, "Speech synthesizer"); CHECK_EQ(d.settings[7].def, 1); CHECK_EQ(d.settings[7].when, WHEN_RESET);
+    CHECK(d.settings[7].bind != 0 && d.settings[7].bind->reg == TI99_CFG && d.settings[7].bind->shift == 6 && d.settings[7].bind->mask == 1);
+    CHECK_STR(d.settings[8].key, "F18A on A/V port"); CHECK_EQ(d.settings[8].def, 0); CHECK_EQ(d.settings[8].when, WHEN_LIVE); CHECK_STR(d.settings[8].group, "video");
+    CHECK_STR(d.settings[8].values[0], "Sharp"); CHECK_STR(d.settings[8].values[1], "Fit");
+    CHECK(d.settings[8].bind != 0 && d.settings[8].bind->reg == TI99_CFG && d.settings[8].bind->shift == 7 && d.settings[8].bind->mask == 1);
+    CHECK(has(core, "speech_on <= cfg_s2\\[6\\]") && has(core, "\\.enable_vsp\\(speech_on\\)") && has(core, "\\.INCLUDE_VSP\\(2\\)"));
+    CHECK(!d.roms[7].required && !d.roms[8].required);
+    CHECK_STR(d.roms[7].names[0], "cd2325a.vsm"); CHECK_STR(d.roms[8].names[0], "cd2326a.vsm");
     // the F18A's picture: 640 x 480 RGB565 in the primary's four buffers, 2 x 2 centred on 1920 x 1080, the same registers
     CHECK(d.alt_video != 0);
     if (d.alt_video) {
@@ -249,6 +258,22 @@ int main()
         in = in_blob("data", g[0].data(), 4000);
         CHECK_EQ(ops_call(&c, "ti99.put_grom0", &in, 1, &res), OPE_FAILED);
         CHECK(strstr(res.msg, "4000") != 0);
+        // the speech ROM: two chips as MAME has them (header 55: as they are), one 32 KB file in the TI's order (header AA: every byte turned round), a wrong size refused
+        {
+            std::vector<uint8_t> v0(TI99_VSM_BYTES), v1(TI99_VSM_BYTES), all(2 * TI99_VSM_BYTES);
+            for (size_t i = 0; i < v0.size(); i++) { v0[i] = (uint8_t)(i * 3 + 0x55); v1[i] = (uint8_t)(i * 5 + (i >> 8)); }
+            auto turn = [](uint8_t v) { uint8_t r = 0; for (int b = 0; b < 8; b++) if (v & (1 << b)) r |= (uint8_t)(0x80 >> b); return r; };
+            for (size_t i = 0; i < v0.size(); i++) { all[i] = turn(v0[i]); all[TI99_VSM_BYTES + i] = turn(v1[i]); }
+            CHECK_EQ(all[0], 0xAA);
+            auto there = [&]() { bool same = true; for (size_t i = 0; i < v0.size(); i++) same = same && io.ddr[TI99_SPEECH_DDR + i] == v0[i] && io.ddr[TI99_SPEECH_DDR + TI99_VSM_BYTES + i] == v1[i]; return same; };
+            in = in_blob("data", v0.data(), (uint32_t)v0.size()); CHECK_EQ(ops_call(&c, "ti99.put_vsm0", &in, 1, &res), OPE_OK);
+            in = in_blob("data", v1.data(), (uint32_t)v1.size()); CHECK_EQ(ops_call(&c, "ti99.put_vsm1", &in, 1, &res), OPE_OK);
+            CHECK(there());
+            for (size_t i = 0; i < all.size(); i++) io.ddr[TI99_SPEECH_DDR + i] = 0;
+            in = in_blob("data", all.data(), (uint32_t)all.size()); CHECK_EQ(ops_call(&c, "ti99.put_vsm0", &in, 1, &res), OPE_OK);
+            CHECK(there());
+            in = in_blob("data", v0.data(), 8192); CHECK_EQ(ops_call(&c, "ti99.put_vsm0", &in, 1, &res), OPE_FAILED); CHECK(strstr(res.msg, "8192") != 0);
+        }
         io.deaf = true;
         std::vector<uint8_t> other(TI99_ROM_BYTES, 0x5A);
         OpIn in2 = in_blob("data", other.data(), (uint32_t)other.size());

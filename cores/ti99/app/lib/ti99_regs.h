@@ -9,7 +9,7 @@
 
 #define TI99_ID0        TI99_OFS(DRV_ident_id_ADDR)             // "TI99"
 #define TI99_CTRL       TI99_OFS(DRV_machine_ctrl_ADDR)         // b0 reset hold, b1 halt; the application writes none
-#define TI99_CFG        TI99_OFS(DRV_machine_cfg_ADDR)          // b0 turbo CPU, b1 swap joysticks, b2 32K RAM card (reset value 0x04), b3 disk controller (on at reset: 0x0C), b4 1K scratchpad, b5 video chip (0 TMS9918A, 1 F18A; read in reset)
+#define TI99_CFG        TI99_OFS(DRV_machine_cfg_ADDR)          // b0 turbo CPU, b1 swap joysticks, b2 32K RAM card (reset value 0x04), b3 disk controller (on at reset: 0x0C), b4 1K scratchpad, b6 speech, b7 the F18A fitted on the A/V port, b5 video chip (0 TMS9918A, 1 F18A; read in reset)
 #define TI99_WBADD      TI99_OFS(DRV_machine_wbadd_ADDR)        // added to bits 15:8 of the wishbone address (GROM n = n * 0x20)
 #define TI99_WBHI       TI99_OFS(DRV_machine_wbhi_ADDR)         // upper byte of the 24-bit wishbone address behind the 64 KB ROM aperture
 #define TI99_STATUS     TI99_OFS(DRV_machine_status_ADDR)       // b0 the machine is in reset, b1 held (Freeze)
@@ -48,6 +48,8 @@
 #define TI99_HI_CROM_CTRL  0x03u       // cartridge ROM control: +0 b7:4 bank mask width, b3 inverted bank order
 #define TI99_CROM_BANKS    256         // CROM_BANKS of ti99_core.v: up to 2 MB of cartridge ROM, in DDR2 (CROM_EXT_DDR)
 #define TI99_CART_DDR      0x800000u   // the image's offset in the app's DDR2 window (byte 0x1800000 = word 0x0C00000, ti99_core.v / ti99_crom_cache.v)
+#define TI99_SPEECH_DDR    0xA00000u   // the speech synthesizer's vocabulary ROM, 32 KB, behind the cartridge (byte 0x1A00000 = word 0x0D00000, ti99_drvmux.v SPEECH_W)
+#define TI99_VSM_BYTES     16384u      // one of its two chips
 #define TI99_NUM_GROMS     8           // NUM_GROMS of ti99_core.v: GROMs 3-7 for cartridges (Extended BASIC uses all five)
 #define TI99_HI_TAPE       0x7Fu
 #define TI99_TAPE_DATA     0x0000u     // the ring, 2048 bytes

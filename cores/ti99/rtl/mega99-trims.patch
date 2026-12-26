@@ -237,10 +237,10 @@ index ac184fb..add7994 100644
 -
  endmodule // grom_storage_bram
 diff --git a/gateware/mainboard.v b/gateware/mainboard.v
-index ed3ce05..c792447 100644
+index ed3ce05..e7e20e5 100644
 --- a/gateware/mainboard.v
 +++ b/gateware/mainboard.v
-@@ -13,13 +13,35 @@ module mainboard #(
+@@ -13,13 +13,36 @@ module mainboard #(
  		   parameter	     ENABLE_HDMI_TIMING_TWEAKS = 0,
  		   // # of 8K banks to support for bank-switched cartridges
  		   parameter	     CROM_BANKS = 64,
@@ -251,6 +251,7 @@ index ed3ce05..c792447 100644
  		   // set to 0 to disable PCODE card
  		   parameter         INCLUDE_PCODE = 1,
 +		   // set to 0 to leave out the TMS5200 speech synthesizer
++		   // TRX64: 2 = its vocabulary ROM is in DDR2 (vsp_rom_* below, rtl/trx/ti99_vsp.v), 1 = in block RAM (as upstream)
 +		   parameter         INCLUDE_VSP = 1,
 +		   // set to 0 to leave out the TIPI interface
 +		   parameter         INCLUDE_TIPI = 1,
@@ -276,7 +277,7 @@ index ed3ce05..c792447 100644
  		 output			   sys_reset,
  		 input			   reset_9900,
  		 input			   reset_9901,
-@@ -96,7 +118,16 @@ module mainboard #(
+@@ -96,7 +119,22 @@ module mainboard #(
  		 output [0:3]		   dma_sel_o,
  		 output			   dma_stb_o,
  		 input			   dma_ack_i,
@@ -290,11 +291,17 @@ index ed3ce05..c792447 100644
 +		 output [31:0]		   crom_ddr_wdata,
 +		 output [3:0]		   crom_ddr_be,
 +		 input			   crom_ddr_done_tgl,
-+		 input [127:0]		   crom_ddr_rdata);
++		 input [127:0]		   crom_ddr_rdata,
++
++		 // TRX64: the speech synthesizer's vocabulary ROM (INCLUDE_VSP = 2; idle otherwise)
++		 output			   vsp_rom_req,
++		 output [14:4]		   vsp_rom_addr,
++		 input			   vsp_rom_ack,
++		 input [127:0]		   vsp_rom_line);
  
     wire	       reset;
     wire	       vdp_clk_en_next;
-@@ -119,6 +150,7 @@ module mainboard #(
+@@ -119,6 +157,7 @@ module mainboard #(
     wire	       ready_sgc;
     wire	       ready_vsp;
     wire	       ready_peb;
@@ -302,7 +309,7 @@ index ed3ce05..c792447 100644
     wire	       cruin_psi;
     wire	       cruin_peb;
     wire	       cruout;
-@@ -126,6 +158,9 @@ module mainboard #(
+@@ -126,6 +165,9 @@ module mainboard #(
  
     wire	       intreq;
     wire	       vdp_irq;
@@ -312,7 +319,7 @@ index ed3ce05..c792447 100644
  
     wire [0:15] d_rom;
     wire [0:15] d_sp;
-@@ -203,6 +238,8 @@ module mainboard #(
+@@ -203,6 +245,8 @@ module mainboard #(
     
     assign int_in[1] = 1'b1;
     assign int_in[2] = ~vdp_irq;
@@ -321,7 +328,7 @@ index ed3ce05..c792447 100644
     assign p_in[0:10] = ~11'd0;
     assign p_in[11] = audio_in[0];
  
-@@ -222,7 +259,7 @@ module mainboard #(
+@@ -222,7 +266,7 @@ module mainboard #(
  	       (d8_crom_valid ? d8_crom : 8'h00) |
  	       (d8_vsp_valid ? d8_vsp : 8'h00) |
  	       (d8_peb_valid ? d8_peb : 8'h00);
@@ -330,7 +337,7 @@ index ed3ce05..c792447 100644
  
     assign audio_mix = {audio_in[0], audio_in} + {audio_vsp[0], audio_vsp};
     assign audio_mix_sat = (audio_gate? audio_vsp :
-@@ -309,7 +346,7 @@ module mainboard #(
+@@ -309,7 +353,7 @@ module mainboard #(
  	    .cpu_clk_multiplier(cpu_clk_multiplier),
  	    .vsp_clk_multiplier(vsp_clk_multiplier),
  	    .generate_overlay_clk_en(generate_overlay_clk_en))
@@ -339,7 +346,7 @@ index ed3ce05..c792447 100644
        .reset_out(reset),
        .vdp_clk_en(vdp_clk_en), .vdp_clk_en_next(vdp_clk_en_next),
        .vga_clk_en(vga_clk_en), .overlay_clk_en(overlay_clk_en),
-@@ -358,19 +395,43 @@ module mainboard #(
+@@ -358,19 +402,56 @@ module mainboard #(
           .clk_en_next(vdp_clk_en_next),
  	 .sync_h(vdp_hsync), .sync_v(vdp_vsync), .cburst(vdp_cburst),
  	 .color(vdp_color), .color_en(vdp_color_en), .extvideo(vdp_extvideo),
@@ -380,17 +387,32 @@ index ed3ce05..c792447 100644
  
 -   tms5200_wrapper #(.audio_bits(audio_bits), .vsm_size(32768))
 +   generate
-+      if (INCLUDE_VSP) begin : g_vsp
++      if (INCLUDE_VSP == 2) begin : g_vsp_ddr
++
++ti99_vsp #(.audio_bits(audio_bits))
++     vsp(.reset(reset|reset_5200), .clk(clk), .clk_en(vsp_clk_en),
++	 .dd(q8), .dq(d8_vsp),
++	 .rs(enable_vsp && sbe && !a[5]), .ws(enable_vsp && sbe && a[5]),
++	 .rdy(ready_vsp), .audioout(audio_vsp),
++	 .rom_req(vsp_rom_req), .rom_addr(vsp_rom_addr), .rom_ack(vsp_rom_ack), .rom_line(vsp_rom_line));
++         assign wb_dat_sprom = 8'h00;
++         assign wb_ack_sprom = 1'b1;
++
++      end else if (INCLUDE_VSP) begin : g_vsp
++         assign vsp_rom_req = 1'b0;
++         assign vsp_rom_addr = 11'd0;
 +
 +tms5200_wrapper #(.audio_bits(audio_bits), .vsm_size(32768))
       vsp(.reset(reset|reset_5200), .clk(clk), .clk_en(vsp_clk_en),
  	 .dd(q8), .dq(d8_vsp),
  	 .rs(enable_vsp && sbe && !a[5]), .ws(enable_vsp && sbe && a[5]),
-@@ -380,6 +441,15 @@ module mainboard #(
+@@ -380,6 +461,17 @@ module mainboard #(
  	 .wb_sel_i(wb_sel_i), .wb_stb_i(wb_stb_sprom),
  	 .wb_ack_o(wb_ack_sprom), .wb_cyc_i(wb_cyc_i));
  
 +      end else begin : g_no_vsp   // speech synthesizer left out (saves its 32 KB ROM and ~800 LUT)
++         assign vsp_rom_req = 1'b0;
++         assign vsp_rom_addr = 11'd0;
 +         assign d8_vsp = 8'h00;
 +         assign ready_vsp = 1'b1;
 +         assign audio_vsp = {audio_bits{1'b0}};
@@ -402,7 +424,7 @@ index ed3ce05..c792447 100644
     console_rom rom(.clk(clk), .cs(romen), .a(a), .q(d_rom),
  		   .wb_adr_i(wb_adr_i[23 -: 16]), .wb_dat_i(wb_dat_i),
  		   .wb_dat_o(wb_dat_rom), .wb_we_i(wb_we_i),
-@@ -416,8 +486,7 @@ module mainboard #(
+@@ -416,8 +508,7 @@ module mainboard #(
  
        end else begin
  
@@ -412,7 +434,7 @@ index ed3ce05..c792447 100644
  			.prefetch_grom_addr(prefetch_grom_addr),
  			.do_prefetch(grom_do_prefetch),
  			.prefetch_complete(grom_prefetch_complete),
-@@ -434,14 +503,16 @@ module mainboard #(
+@@ -434,14 +525,16 @@ module mainboard #(
        end
     endgenerate
  
@@ -476,6 +498,77 @@ index 607217b..1cdb3fc 100644
     generate
        if (INCLUDE_PCODE)
  	peb_pcode pcode(.clk(clk), .grclk_en(grom_clk_en), .reset(reset),
+diff --git a/gateware/tms5200/tms5200_crom.v b/gateware/tms5200/tms5200_crom.v
+index dcec21a..cd358fb 100644
+--- a/gateware/tms5200/tms5200_crom.v
++++ b/gateware/tms5200/tms5200_crom.v
+@@ -11,7 +11,16 @@ module tms5200_crom(input        clk,
+    
+    assign out = ~compl_data;
+ 
+-   initial $readmemh("tms5200_chirp_rom.hex", data);
++   // TRX64: the table of upstream's tms5200_chirp_rom.hex written inline (no file for the tools to find)
++   initial begin
++      data[0] = 8'hFF; data[1] = 8'hFC; data[2] = 8'hF0; data[3] = 8'hD7; data[4] = 8'hB3; data[5] = 8'h93; data[6] = 8'h8E; data[7] = 8'hAF;
++      data[8] = 8'hDA; data[9] = 8'hD9; data[10] = 8'hB3; data[11] = 8'hBB; data[12] = 8'hE5; data[13] = 8'hCD; data[14] = 8'hC4; data[15] = 8'hEC;
++      data[16] = 8'hC8; data[17] = 8'hE5; data[18] = 8'hDA; data[19] = 8'hE0; data[20] = 8'hE2; data[21] = 8'hFF; data[22] = 8'hFF; data[23] = 8'hFF;
++      data[24] = 8'hFF; data[25] = 8'hFF; data[26] = 8'hFF; data[27] = 8'hFF; data[28] = 8'hFF; data[29] = 8'hFF; data[30] = 8'hFF; data[31] = 8'hFF;
++      data[32] = 8'hFF; data[33] = 8'hFF; data[34] = 8'hFF; data[35] = 8'hFF; data[36] = 8'hFF; data[37] = 8'hFF; data[38] = 8'hFF; data[39] = 8'hFF;
++      data[40] = 8'hFF; data[41] = 8'hFF; data[42] = 8'hFF; data[43] = 8'hFF; data[44] = 8'hFF; data[45] = 8'hFF; data[46] = 8'hFF; data[47] = 8'hFF;
++      data[48] = 8'hFF; data[49] = 8'hFF; data[50] = 8'hFF; data[51] = 8'hFF;
++   end
+    
+    always @(posedge clk)
+      if (clk_en) begin
+diff --git a/gateware/tms5200/tms5200_prom.v b/gateware/tms5200/tms5200_prom.v
+index 14b22ec..d615b64 100644
+--- a/gateware/tms5200/tms5200_prom.v
++++ b/gateware/tms5200/tms5200_prom.v
+@@ -9,7 +9,43 @@ module tms5200_prom(input            clk,
+    reg [6:0] ydecode;
+    reg [1:0] xdecode;
+ 
+-   initial $readmemh("tms5200_parameter_rom.hex", data);
++   // TRX64: the table of upstream's tms5200_parameter_rom.hex written inline (no file for the tools to find)
++   initial begin
++      data[0] = 10'h000; data[1] = 10'h001; data[2] = 10'h002; data[3] = 10'h003; data[4] = 10'h004; data[5] = 10'h006; data[6] = 10'h008; data[7] = 10'h00B;
++      data[8] = 10'h010; data[9] = 10'h017; data[10] = 10'h021; data[11] = 10'h02F; data[12] = 10'h03F; data[13] = 10'h055; data[14] = 10'h072; data[15] = 10'h000;
++      data[16] = 10'h000; data[17] = 10'h00E; data[18] = 10'h00F; data[19] = 10'h010; data[20] = 10'h011; data[21] = 10'h012; data[22] = 10'h013; data[23] = 10'h014;
++      data[24] = 10'h015; data[25] = 10'h016; data[26] = 10'h017; data[27] = 10'h018; data[28] = 10'h019; data[29] = 10'h01A; data[30] = 10'h01B; data[31] = 10'h01C;
++      data[32] = 10'h01D; data[33] = 10'h01E; data[34] = 10'h01F; data[35] = 10'h020; data[36] = 10'h022; data[37] = 10'h024; data[38] = 10'h026; data[39] = 10'h028;
++      data[40] = 10'h029; data[41] = 10'h02B; data[42] = 10'h02D; data[43] = 10'h030; data[44] = 10'h031; data[45] = 10'h033; data[46] = 10'h036; data[47] = 10'h037;
++      data[48] = 10'h039; data[49] = 10'h03C; data[50] = 10'h03E; data[51] = 10'h040; data[52] = 10'h044; data[53] = 10'h048; data[54] = 10'h04A; data[55] = 10'h04C;
++      data[56] = 10'h051; data[57] = 10'h055; data[58] = 10'h057; data[59] = 10'h05A; data[60] = 10'h060; data[61] = 10'h063; data[62] = 10'h067; data[63] = 10'h06B;
++      data[64] = 10'h070; data[65] = 10'h075; data[66] = 10'h07A; data[67] = 10'h07F; data[68] = 10'h085; data[69] = 10'h08B; data[70] = 10'h091; data[71] = 10'h097;
++      data[72] = 10'h09D; data[73] = 10'h0A4; data[74] = 10'h0AB; data[75] = 10'h0B2; data[76] = 10'h0BA; data[77] = 10'h0C2; data[78] = 10'h0CA; data[79] = 10'h0D3;
++      data[80] = 10'h202; data[81] = 10'h20A; data[82] = 10'h139; data[83] = 10'h13E; data[84] = 10'h20B; data[85] = 10'h20E; data[86] = 10'h211; data[87] = 10'h216;
++      data[88] = 10'h21B; data[89] = 10'h222; data[90] = 10'h22B; data[91] = 10'h235; data[92] = 10'h242; data[93] = 10'h251; data[94] = 10'h264; data[95] = 10'h27B;
++      data[96] = 10'h296; data[97] = 10'h2B5; data[98] = 10'h2D9; data[99] = 10'h303; data[100] = 10'h331; data[101] = 10'h364; data[102] = 10'h39A; data[103] = 10'h3D3;
++      data[104] = 10'h00D; data[105] = 10'h046; data[106] = 10'h07E; data[107] = 10'h0B3; data[108] = 10'h0E4; data[109] = 10'h110; data[110] = 10'h137; data[111] = 10'h159;
++      data[112] = 10'h176; data[113] = 10'h18F; data[114] = 10'h1A4; data[115] = 10'h1B5; data[116] = 10'h202; data[117] = 10'h20A; data[118] = 10'h139; data[119] = 10'h13E;
++      data[120] = 10'h288; data[121] = 10'h29B; data[122] = 10'h2B1; data[123] = 10'h2C8; data[124] = 10'h2E2; data[125] = 10'h2FE; data[126] = 10'h31D; data[127] = 10'h33D;
++      data[128] = 10'h35F; data[129] = 10'h384; data[130] = 10'h3A9; data[131] = 10'h3CF; data[132] = 10'h3F6; data[133] = 10'h01D; data[134] = 10'h044; data[135] = 10'h06A;
++      data[136] = 10'h08F; data[137] = 10'h0B2; data[138] = 10'h0D4; data[139] = 10'h0F3; data[140] = 10'h110; data[141] = 10'h12B; data[142] = 10'h144; data[143] = 10'h15A;
++      data[144] = 10'h16E; data[145] = 10'h180; data[146] = 10'h190; data[147] = 10'h19E; data[148] = 10'h1AB; data[149] = 10'h1B6; data[150] = 10'h1C0; data[151] = 10'h1FA;
++      data[152] = 10'h202; data[153] = 10'h20A; data[154] = 10'h139; data[155] = 10'h13E; data[156] = 10'h269; data[157] = 10'h283; data[158] = 10'h2A3; data[159] = 10'h2C9;
++      data[160] = 10'h2F4; data[161] = 10'h326; data[162] = 10'h35E; data[163] = 10'h39A; data[164] = 10'h3D9; data[165] = 10'h019; data[166] = 10'h059; data[167] = 10'h095;
++      data[168] = 10'h0CE; data[169] = 10'h101; data[170] = 10'h12E; data[171] = 10'h155; data[172] = 10'h202; data[173] = 10'h20A; data[174] = 10'h139; data[175] = 10'h13E;
++      data[176] = 10'h2DE; data[177] = 10'h304; data[178] = 10'h32F; data[179] = 10'h35D; data[180] = 10'h38E; data[181] = 10'h3C2; data[182] = 10'h3F7; data[183] = 10'h02C;
++      data[184] = 10'h061; data[185] = 10'h093; data[186] = 10'h0C2; data[187] = 10'h0EE; data[188] = 10'h116; data[189] = 10'h139; data[190] = 10'h158; data[191] = 10'h173;
++      data[192] = 10'h202; data[193] = 10'h20A; data[194] = 10'h139; data[195] = 10'h13E; data[196] = 10'h2C2; data[197] = 10'h2E5; data[198] = 10'h30B; data[199] = 10'h336;
++      data[200] = 10'h364; data[201] = 10'h395; data[202] = 10'h3C8; data[203] = 10'h3FD; data[204] = 10'h031; data[205] = 10'h065; data[206] = 10'h096; data[207] = 10'h0C4;
++      data[208] = 10'h0EF; data[209] = 10'h116; data[210] = 10'h139; data[211] = 10'h158; data[212] = 10'h202; data[213] = 10'h20A; data[214] = 10'h139; data[215] = 10'h13E;
++      data[216] = 10'h33F; data[217] = 10'h368; data[218] = 10'h393; data[219] = 10'h3BF; data[220] = 10'h3EC; data[221] = 10'h01A; data[222] = 10'h047; data[223] = 10'h073;
++      data[224] = 10'h09E; data[225] = 10'h0C6; data[226] = 10'h0EB; data[227] = 10'h10E; data[228] = 10'h12D; data[229] = 10'h14A; data[230] = 10'h163; data[231] = 10'h179;
++      data[232] = 10'h302; data[233] = 10'h326; data[234] = 10'h34C; data[235] = 10'h374; data[236] = 10'h39F; data[237] = 10'h3CB; data[238] = 10'h3F8; data[239] = 10'h024;
++      data[240] = 10'h051; data[241] = 10'h07C; data[242] = 10'h0A5; data[243] = 10'h0CC; data[244] = 10'h0F0; data[245] = 10'h112; data[246] = 10'h130; data[247] = 10'h14C;
++      data[248] = 10'h333; data[249] = 10'h390; data[250] = 10'h3F6; data[251] = 10'h05C; data[252] = 10'h0BB; data[253] = 10'h10D; data[254] = 10'h150; data[255] = 10'h183;
++      data[256] = 10'h307; data[257] = 10'h349; data[258] = 10'h392; data[259] = 10'h3E0; data[260] = 10'h030; data[261] = 10'h07E; data[262] = 10'h0C6; data[263] = 10'h105;
++      data[264] = 10'h342; data[265] = 10'h37B; data[266] = 10'h3B7; data[267] = 10'h3F6; data[268] = 10'h035; data[269] = 10'h073; data[270] = 10'h0AD; data[271] = 10'h0E3;
++   end
+ 
+    always @(posedge clk)
+      if (clk_en) begin
 diff --git a/gateware/tms9918/tms9918_vdp.v b/gateware/tms9918/tms9918_vdp.v
 index 87a05f2..3a879ff 100644
 --- a/gateware/tms9918/tms9918_vdp.v

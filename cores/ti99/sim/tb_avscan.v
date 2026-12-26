@@ -13,7 +13,8 @@ module tb;
     reg [6:0] ctrl = 7'h03;
     reg [15:0] w = 640, h = 480, st = 1280, h_r = 240, st_r = 2560;
     reg [31:0] front = 32'h01D00000;
-    reg cfg = 0, fr = 0;
+    reg cfg = 0, fr = 0, fit = 0;
+    integer skips = 0, lastl = -1, gapmin = 99, gapmax = 0, since = 0;       // of scan-out 0 with fit = 1: lines left out, rows from one to the next
     wire [23:0] rgb_d, rgb_r; wire syn_d, syn_r, fb_d, fb_r;
     // two scan-outs, each with a line fetcher of its own: word n of the line at byte address A holds 8 pixels of the colour "line number of A"
     genvar g;
@@ -23,7 +24,7 @@ module tb;
         reg [2:0] rqs = 0; integer k; reg [31:0] a; reg [15:0] px;
         function [15:0] colour(input [31:0] ad); reg [8:0] y; begin y = ((ad & 32'h000FFFFF) / st) & 9'h1FF; colour = {y[4:0], 2'b00, y[8:5], 5'd0}; end endfunction
         if (g == 0) begin : d
-            av_rgb u (.cpu_clk(cpu_clk), .r_mode(r_mode), .r_std(r_std), .r_col(2'd0), .r_ctrl(ctrl), .r_w(w), .r_h(h), .r_stride(st), .r_front(front), .r_back(front),
+            av_rgb u (.r_fit(fit), .cpu_clk(cpu_clk), .r_mode(r_mode), .r_std(r_std), .r_col(2'd0), .r_ctrl(ctrl), .r_w(w), .r_h(h), .r_stride(st), .r_front(front), .r_back(front),
                 .cfg_tgl(cfg), .front_tgl(fr), .back_tgl(1'b0), .pix_y(9'd0), .vmode(vmode), .a_rq_tgl(rq), .a_rq_addr(ra), .a_rq_stride(rs), .a_rq_n(n), .a_rq_two(two), .a_rq_pair(pair),
                 .a_done_tgl(done), .ui_clk(ui_clk), .a_we_a(wa), .a_we_b(wb), .a_wa(wi), .a_wd(wd), .clk(clk), .r_o(ro), .g_o(go), .b_o(bo), .syn_n(sy), .fb(fbo), .x_hs(), .x_cs(), .x_de(), .x_v60(), .x_rgb());
         end else begin : r
@@ -60,6 +61,12 @@ module tb;
             ln0 = ({5'd0, ra, 4'd0} & 32'h000FFFFF) / st; ln1 = two ? ln0 + rs / st : ln0;
             if (ln0 / 2 != ln1 / 2) mixed[i] = mixed[i] + 1;
             if (ln0 != 2 * rows[i]) seq[i] = seq[i] + 1;
+            if (i == 0) begin
+                since = since + 1;
+                if (ln0 == lastl + 4) begin skips = skips + 1; if (skips > 1) begin if (since < gapmin) gapmin = since; if (since > gapmax) gapmax = since; end since = 0; end
+                else if (lastl >= 0 && ln0 != lastl + 2) skips = skips + 1000;
+                lastl = ln0;
+            end
             rows[i] = rows[i] + 1;
         end
     endtask
@@ -72,7 +79,7 @@ module tb;
     task show(input [8*44:1] nm, input integer ww, hh, sst, hr, sr, input [31:0] fa, input [1:0] sd, vm, input integer same);
         begin
             w = ww; h = hh; st = sst; h_r = hr; st_r = sr; front = fa; r_std = sd; vmode = vm; @(posedge cpu_clk); cfg = ~cfg; fr = ~fr;
-            frame; frame; rows[0] = 0; rows[1] = 0; mixed[0] = 0; mixed[1] = 0; seq[0] = 0; seq[1] = 0; diffs = 0; samples = 0; lit = 0; chk = 1; frame; chk = 0;
+            frame; frame; rows[0] = 0; rows[1] = 0; mixed[0] = 0; mixed[1] = 0; seq[0] = 0; seq[1] = 0; diffs = 0; samples = 0; lit = 0; skips = 0; lastl = -1; since = 0; gapmin = 99; gapmax = 0; chk = 1; frame; chk = 0;
             if (samples < 500000 || lit < 100000) begin errs = errs + 1; $display("FAIL %0s: too little seen (%0d samples, %0d lit)", nm, samples, lit); end
             if (same && diffs != 0) begin errs = errs + 1; $display("FAIL %0s: %0d of %0d samples are not the reference's", nm, diffs, samples); end
             if (same && diffs == 0) $display("ok   %0s: %0d samples as the reference, %0d rows", nm, samples, rows[0]);
@@ -91,6 +98,17 @@ module tb;
         if (rows[0] != 224) begin errs = errs + 1; $display("FAIL the 480p menu lost its fit: %0d rows", rows[0]); end
         show("menu 960 x 540", 960, 540, 1920, 540, 1920, 32'h00400000, 2, 0, 1);
         show("640 x 400 in the core's window", 640, 400, 1280, 400, 1280, 32'h01D00000, 2, 0, 1);
+        // the setting Fit: the F18A's 240 lines in the 224 rows a TV shows, one line in 15 left out, none mixed; everything else as without it
+        fit = 1;
+        show("fit", 640, 480, 1280, 240, 2560, 32'h01D00000, 2, 0, 0);
+        if (rows[0] != 224 || mixed[0] != 0 || skips < 15 || skips > 16 || lastl < 476 || s[0].d.u.f_top != 8 || gapmin < 14 || gapmax > 14) begin
+            errs = errs + 1; $display("FAIL F18A fit: %0d rows from %0d, %0d mixed, %0d left out, last line %0d, %0d to %0d rows apart", rows[0], s[0].d.u.f_top, mixed[0], skips, lastl, gapmin, gapmax); end
+        else $display("ok   F18A 60 Hz, Fit: 224 rows from row 8, %0d single lines left out %0d rows apart, last source line %0d, none mixed", skips, gapmin, lastl);
+        show("F18A 50 Hz, Fit (nothing to fit)", 640, 480, 1280, 240, 2560, 32'h01E00000, 1, 0, 1);
+        show("TMS9918A 280 x 240, Fit on", 280, 240, 560, 240, 560, 32'h01D00000, 2, 0, 1);
+        show("menu 960 x 540, Fit on", 960, 540, 1920, 540, 1920, 32'h00400000, 2, 0, 1);
+        show("menu 640 x 480, Fit on", 640, 480, 1280, 480, 1280, 32'h00400000, 2, 0, 1);
+        fit = 0;
         // negative control: what the host's file does with the F18A's picture
         show("control", 640, 480, 1280, 480, 1280, 32'h01D00000, 2, 0, 0);
         if (rows[1] == 224 && mixed[1] == 112 && diffs > 100000) $display("ok   control: the host's file shows 224 rows, 112 of them mixed from two machine lines");

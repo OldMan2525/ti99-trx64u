@@ -123,6 +123,16 @@ module ti99_core (
     // the video chip: CFG b5 = 1 is the F18A, taken while the machine is in reset (a change of the setting is a reset-time setting, the app resets after it)
     reg         f18a_sel = 1'b0;
     always @(posedge sys_clk) if (rst_q) f18a_sel <= cfg_s2[5];
+    // the speech synthesizer at >9000 / >9400: CFG b6, taken in reset as well. CFG b7 (Fit on the A/V port) is no business of the core: mono/host/top.v reads it off the register write
+    reg         speech_on = 1'b0;
+    always @(posedge sys_clk) if (rst_q) speech_on <= cfg_s2[6];
+    wire        crq_tgl, crq_we, crq_done;             // the cartridge cache's side of the DDR2 port (ti99_drvmux below)
+    wire [25:0] crq_addr;
+    wire [31:0] crq_wdata;
+    wire [3:0]  crq_be;
+    wire        srq, srq_ack;                          // the vocabulary ROM's
+    wire [14:4] srq_addr;
+    wire [127:0] srq_line;
     wire        f18a_ce, f18a_blank, f18a_hsync, f18a_vsync;
     wire [3:0]  f18a_red, f18a_grn, f18a_blu;       // descending (bit 3 = MSB): the host's tools/rtl_check.py does not read a select of an ascending range
     wire        vdp_clk_en, vdp_hsync, vdp_vsync, vdp_cburst, vdp_color_en, vdp_extvideo;
@@ -140,13 +150,13 @@ module ti99_core (
 
     mainboard #(
         .vdp_clk_multiplier(10), .cpu_clk_multiplier(36),          // accepted and ignored by clkgen_nco.v
-        .INCLUDE_PCODE(0), .USE_GROM_DMA(0), .CROM_BANKS(256), .CROM_EXT_DDR(1), .INCLUDE_VSP(0), .INCLUDE_TIPI(0), .NUM_GROMS(8), .INCLUDE_F18A(1)
+        .INCLUDE_PCODE(0), .USE_GROM_DMA(0), .CROM_BANKS(256), .CROM_EXT_DDR(1), .INCLUDE_VSP(2), .INCLUDE_TIPI(0), .NUM_GROMS(8), .INCLUDE_F18A(1)
     ) tib (
         .clk(sys_clk), .ext_reset(rst_q), .clk_mode(vmode), .clk_hold(hold), .sys_reset(sys_reset_o),
         .reset_9900(1'b0), .reset_9901(1'b0), .reset_9918(1'b0), .reset_9919(1'b0), .reset_5200(1'b0), .reset_peb(1'b0), .reset_grom(1'b0),
         .cpu_turbo(cfg_s2[0]),
         .vdp_clk_en(vdp_clk_en), .vga_clk_en(vga_clk_en), .overlay_clk_en(overlay_clk_en), .clk_3mhz_en(clk_3mhz_en),
-        .enable_ram32k(cfg_s2[2]), .enable_fdc(cfg_s2[3]), .enable_vsp(1'b0), .enable_tipi(1'b0), .enable_pcode(1'b0),
+        .enable_ram32k(cfg_s2[2]), .enable_fdc(cfg_s2[3]), .enable_vsp(speech_on), .enable_tipi(1'b0), .enable_pcode(1'b0),
         .enable_1kscratch(cfg_s2[4]), .swap_joysticks(cfg_s2[1]), .tipi_crubase(4'd0),
         .vdp_hsync(vdp_hsync), .vdp_vsync(vdp_vsync), .vdp_cburst(vdp_cburst), .vdp_color(vdp_color), .vdp_color_en(vdp_color_en),
         .vdp_extvideo(vdp_extvideo),
@@ -163,8 +173,15 @@ module ti99_core (
         .dma_adr_o(dma_adr_o), .dma_dat_o(dma_dat_o), .dma_dat_i(32'd0), .dma_we_o(dma_we_o), .dma_sel_o(dma_sel_o),
         .dma_stb_o(dma_stb_o), .dma_ack_i(1'b0), .dma_cyc_o(dma_cyc_o),
         // the cartridge image in DDR2 at byte 0x1800000 (up to 2 MB; the app writes it there, ti99.cc)
-        .crom_ddr_req_tgl(drv_tgl), .crom_ddr_addr(drv_addr), .crom_ddr_we(drv_we), .crom_ddr_wdata(drv_wdata), .crom_ddr_be(drv_be),
-        .crom_ddr_done_tgl(drv_done_tgl), .crom_ddr_rdata(drv_done_rdata)
+        .crom_ddr_req_tgl(crq_tgl), .crom_ddr_addr(crq_addr), .crom_ddr_we(crq_we), .crom_ddr_wdata(crq_wdata), .crom_ddr_be(crq_be),
+        .crom_ddr_done_tgl(crq_done), .crom_ddr_rdata(drv_done_rdata),
+        // the speech synthesizer's vocabulary ROM in DDR2 at byte 0x1A00000 (32 KB; the app writes it there, ti99.cc)
+        .vsp_rom_req(srq), .vsp_rom_addr(srq_addr), .vsp_rom_ack(srq_ack), .vsp_rom_line(srq_line)
+    );
+    ti99_drvmux dmux (
+        .clk(sys_clk), .c_req_tgl(crq_tgl), .c_addr(crq_addr), .c_we(crq_we), .c_wdata(crq_wdata), .c_be(crq_be), .c_done_tgl(crq_done),
+        .s_req(srq), .s_addr(srq_addr), .s_ack(srq_ack), .s_line(srq_line),
+        .req_tgl(drv_tgl), .addr(drv_addr), .we(drv_we), .wdata(drv_wdata), .be(drv_be), .done_tgl(drv_done_tgl), .rdata(drv_done_rdata)
     );
     // the cassette deck (ti99_tape.v) answers at wishbone 0x7F0000-0x7F1FFF, which the mainboard does not decode
     wire [7:0]  tape_dat; wire tape_ack;

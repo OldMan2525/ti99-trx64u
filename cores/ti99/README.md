@@ -40,10 +40,10 @@ reported in the core menu.
   cartridge path of TRX64-Ultimate); the GROMs are the core's GROMs 3-7. "Remove cartridge" empties it.
 
 ## Not tested yet / not done
-- Sound (TMS9919 and speech), joysticks, the turbo and 32K RAM card settings.
+- The turbo and 32K RAM card settings. (Sound, joysticks, USB pad and speech work on the board; a report of 2026-12-17 calls the volume low.)
 - Cartridges over 2 MB of ROM, GROM-emulating boards (gromemu), writing back to a cartridge's flash, the p-code card; the TIPI part is left out of the build.
 - Speech (CFG b6): Mega99's TMS5200 with the vocabulary ROM in DDR2 at byte 0x1A00000 (`rtl/trx/ti99_vsp.v`), behind the cartridge cache's port (`rtl/trx/ti99_drvmux.v`). `sim/run_speech.sh` compares it clock by clock
-  with Mega99's own block RAM version, `sim/run_speechcore.sh` lets the TMS9900 read the ROM's header in the whole core. Not yet heard on a board.
+  with Mega99's own block RAM version, `sim/run_speechcore.sh` lets the TMS9900 read the ROM's header in the whole core. Heard on a C64 Ultimate in F18A Karts (0.3.10, 2026-12-28).
 - Disk, cassette and `.bin` cartridges are built and checked in simulation and in the app's unit tests only (see above).
 - PAL / NTSC timing in all four System Modes (the clock follows the System Mode, but only one mode was run on a screen).
 

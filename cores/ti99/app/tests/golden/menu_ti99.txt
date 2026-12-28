@@ -1,8 +1,8 @@
 core TI99 TI-99/4A
 area F1 Home
   tab 1 Home
-    task Reset (closes the menu)
-    task Reload ROMs, reset (closes the menu)
+    fixed Reset
+    fixed Restart Core
     task Remove cartridge (closes the menu)
     media DSK1
     media DSK2
@@ -39,7 +39,6 @@ area F5 TI-99/4A
 area F8 System (shifted)
   tab 1 System
     heading Actions
-    fixed Restart core
     fixed Return to host menu
     fixed Power cycle
     fixed Power off

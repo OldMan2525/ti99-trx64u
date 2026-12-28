@@ -83,7 +83,7 @@ int main()
 
     // what the menu has: five ROMs, the disk controller's two DSR halves and the speech synthesizer's two chips (optional), four settings on bits of CFG and five more, the tasks of the media and Map buttons,
     // six file types (.dsk, .tap, .wav, .bin, .rpk, .m99), five media rows (DSK1-3, Tape, Cartridge)
-    CHECK_EQ(d.nroms, 9); CHECK_EQ(d.nsettings, 9); CHECK_EQ(d.ntasks, 12); CHECK_EQ(d.nfiletypes, 6); CHECK_EQ(d.nmedia, 5);
+    CHECK_EQ(d.nroms, 9); CHECK_EQ(d.nsettings, 9); CHECK_EQ(d.ntasks, 10); CHECK_EQ(d.nfiletypes, 6); CHECK_EQ(d.nmedia, 5);
     // v0.3.3 large core: "Pad map" and "Video system" appended (stored values of the first four keep their meaning), the USB pads in TI99_PAD1 / TI99_PAD2
     CHECK_STR(d.settings[4].key, "Pad map"); CHECK_STR(d.settings[4].apply, "pad.set_map");
     CHECK_STR(d.settings[5].key, "Video system"); CHECK_STR(d.settings[5].apply, "ti99.set_system"); CHECK_EQ(d.settings[5].def, 0);
@@ -119,7 +119,7 @@ int main()
     CHECK_STR(d.settings[0].key, "32K RAM card"); CHECK_EQ(d.settings[0].def, 1); CHECK_EQ(d.settings[0].bind->reg, TI99_CFG); CHECK_EQ(d.settings[0].bind->shift, 2);
     CHECK_STR(d.settings[1].key, "CPU speed"); CHECK_EQ(d.settings[1].bind->shift, 0);
     CHECK_STR(d.settings[2].key, "Joystick ports"); CHECK_EQ(d.settings[2].bind->shift, 1);
-    CHECK_STR(d.tasks[0].label, "Reset");
+    CHECK_STR(d.tasks[0].label, "Tape: Rewind");         // Reset and Restart Core are the base's rows (SDK 0.9.0, T366)
     CHECK(!d.needs_program);
 
     // the start: held first, released last, and a Reset from the menu does the same

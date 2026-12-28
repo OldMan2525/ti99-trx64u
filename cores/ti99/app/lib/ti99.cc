@@ -1028,8 +1028,6 @@ static const OpBind file_only[] = { B_FILE("path") };
 static const OpBind name_text[] = { B_TEXT("name") };
 
 static const Task tasks[] = {
-    { "Reset", "machine.cold_reset", 0, 0, true },
-    { "Reload ROMs, reset", "machine.reload_roms", 0, 0, true },
     { "Tape: Rewind", "ti99.tape_rewind", 0, 0, false },
     { "Tape: Eject", "ti99.tape_eject", 0, 0, false },
     { "Tape: Save recording", "ti99.tape_save", name_text, 1, false, "Name of the tape file", "ti99.tape.suggest" },

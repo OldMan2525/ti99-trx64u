@@ -6,6 +6,7 @@ Edits to the copies: gideon_vhdl.tcl: the local VHDL names carry $hd/ (set by bu
 av_rgb.v: the F18A's 640 x 480 picture goes out as its 240 even lines 1:1 instead of fitted and averaged (wire dbl; 2026-12-23); with the input r_fit = 1 (2026-12-24)
 in 224 rows, one line in 15 left out. hdmi_out.v: the port av_fit to it; top.v: ti_av_fit, bit 7 of the core's register 0x0A1 (machine.cfg), read off the register write.
 pins.xdc already holds the A/V port's AVID pins (T265 P4), so the core has no avid_pins.xdc.
+0.3.8 (2026-12-26): checked file by file against cores/vc20/mono/host of the tag v0.3.7 (v0.3.8 has no VC-20): only this file, overlay.v (the two paths), av_rgb.v (dbl, r_fit), hdmi_out.v and top.v (av_fit) differ. bootrom_pkg.vhd is blob 886c4cff07, the large cores' boot ROM. Nothing was copied in for 0.3.8.
 Files:
 app_i2c.v
 app_input.v

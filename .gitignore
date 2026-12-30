@@ -2,3 +2,4 @@ build/
 *.cor
 *.bit
 __pycache__/
+v0400_out/

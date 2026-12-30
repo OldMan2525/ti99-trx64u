@@ -7,8 +7,8 @@ From host 0.3.3 the TI-99/4A lives here, as a **large core** with its own app (J
 (0.3.0 to 0.3.3) is retired. **Status: experimental.**
 
 ## Install
-Download `ti99.cor` from the [Releases](../../releases/latest) page and copy it to the stick's cores folder, in place of any earlier TI-99/4A
-test build. Host 0.3.10 or later.
+Download the file for your FPGA from the [Releases](../../releases/latest) page: `ti99.cor` for the XC7A50T (C64 Ultimate), `ti99_100T.cor` for the XC7A100T (not tested on hardware yet; the host refuses the
+other one). Copy it as `ti99.cor` to the stick's cores folder, in place of any earlier TI-99/4A build. Built for host 0.4.0.
 
 ## ROMs (not included)
 No ROM is in this repository or in the `.cor`. Put your own in `/cores/ti99/roms/` on the stick, with the names of MAME's sets:
@@ -59,12 +59,12 @@ The F18A is Matthew Hagerty's enhanced replacement for the TMS9918A video chip. 
 
 ## Building
 This repository is an overlay, not a full checkout. You need a [TRX64U-MultiCore](https://github.com/Jondalar/TRX64U-MultiCore) checkout at tag
-`v0.3.10` and the host's build tools (Vivado 2024.1), then, from the root of that checkout:
+`v0.4.0` and the host's build tools (Vivado 2024.1), then, from the root of that checkout:
 
 ```
 cp -r <this repo>/cores/ti99 cores/                 # the core, its own app (cores/ti99/app) and its large-core build (cores/ti99/mono)
-python3 cores/ti99/tools/register_ti99.py           # registers the large core in the v0.3.10 tree; idempotent
-cores/ti99/mono/build.sh                            # bitstream (see its header for --pack-cor and the .cor)
+python3 cores/ti99/tools/register_ti99.py           # registers the large core in the v0.4.0 tree; idempotent
+cores/ti99/mono/build.sh                            # bitstream for the XC7A50T (see its header for --pack-cor and the .cor); for the XC7A100T tools/mono_part.py of the tree exchanges the chip
 ```
 `cores/ti99/mono/host/` is a copy of the host's large-core files (`cores/vc20/mono/host` of v0.3.2, unchanged up to v0.3.7, the last host tree with a VC-20; see its `FROM`);
 it keeps the host's terms.

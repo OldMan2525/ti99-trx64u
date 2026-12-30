@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Registers the TI-99/4A (a LARGE core, Jondalar/TRX64U-MultiCore#372) of this overlay in a TRX64U-MultiCore 0.3.10 tree (tag v0.3.10, 2395b4d8).
+"""Registers the TI-99/4A (a LARGE core, Jondalar/TRX64U-MultiCore#372) of this overlay in a TRX64U-MultiCore 0.4.0 tree (tag v0.4.0, bc311c3b).
 Run from the root of the tree the overlay was copied into:  python3 cores/ti99/tools/register_ti99.py
 Idempotent: an edit already made is skipped; otherwise it must match exactly once (else the script stops naming the file and the text, and writes nothing).
 From 0.3.5 on the host's tree holds no TI-99/4A any more (T315: the core lives in its own repository), so nothing of an old one has to go and the ROM rows
@@ -14,9 +14,9 @@ ME = "register_ti99"
 LAYERS = "host/layers.txt"
 
 if not os.path.isfile("tools/core_toml.py") or not os.path.isfile(LAYERS):
-    sys.exit("%s: run from the root of the TRX64U-MultiCore tree (v0.3.10)" % ME)
+    sys.exit("%s: run from the root of the TRX64U-MultiCore tree (v0.4.0)" % ME)
 if os.path.isfile("contract/VERSION") or os.path.exists("cores/ti99/core.toml"):
-    sys.exit("%s: this is a tree older than 0.3.5 (it has the partial cores' contract/VERSION or a TI-99/4A of its own); this overlay needs v0.3.10" % ME)
+    sys.exit("%s: this is a tree older than 0.3.5 (it has the partial cores' contract/VERSION or a TI-99/4A of its own); this overlay needs v0.4.0" % ME)
 for p in ("cores/ti99/mono/core.toml", "cores/ti99/mono/build_mono.tcl", "cores/ti99/mono/host/FROM", "cores/ti99/app/sdk.toml",
           "cores/ti99/layer2_ti99.v", "cores/ti99/rtl/trx/ti99_crom_cache.v"):
     if not os.path.isfile(p):

@@ -19,6 +19,8 @@ tests follow the host's (`menu_build`, `screensvc.cc`; no `ti99_romreq`, the hos
 Changes for 0.3.10: the overlay moved from host v0.3.7 to v0.3.10 (2395b4d8), the app linked from SDK 0.9.0: `register_ti99.py` for that tree (its anchor is `cores/diag`, the VC-20 has left the tree), version, the speech ROMs' names in
 `mono/core.toml`. No change of the core's own gateware for the move; the host's vendored `slip_encoder.vhd` (WiFi, `tools/patches/gideon/0008`) is new in a build on v0.3.10.
 
+Changes for 0.4.0: the overlay moved to host v0.4.0 (bc311c3b), the app linked from SDK 0.10.0, files for the XC7A50T and the XC7A100T. No change of the gateware.
+
 Changes for the F18A (Jondalar/TRX64U-MultiCore#442): `cores/ti99/rtl/src/f18a` (the F18A), `rtl/trx/ti99_f18a.v` (the bridge, ours), `ti99_pixw.v` / `ti99_core.v` / `mainboard.v`
 (the second picture writer, the chip choice, the chip's ports), `tms9918_vdp.v` (sprite task written inline), the app's Video chip setting, the benches in `cores/ti99/sim`;
 `mega99-trims.patch` is regenerated against Mega99 `82ce2157f62688eb0cd58332b52eba0eeed77538`.

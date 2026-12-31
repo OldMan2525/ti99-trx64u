@@ -7,7 +7,7 @@ From host 0.3.3 the TI-99/4A lives here, as a **large core** with its own app (J
 (0.3.0 to 0.3.3) is retired. **Status: experimental.**
 
 ## Install
-Download the file for your FPGA from the [Releases](../../releases/latest) page: `ti99.cor` for the XC7A50T (C64 Ultimate), `ti99_100T.cor` for the XC7A100T (not tested on hardware yet; the host refuses the
+Download the file for your FPGA from the [Releases](../../releases/latest) page: `ti99.cor` for the XC7A50T (C64 Ultimate), `ti99_100T.cor` for the XC7A100T (runs on real hardware too; the host refuses the
 other one). Copy it as `ti99.cor` to the stick's cores folder, in place of any earlier TI-99/4A build. Built for host 0.4.0.
 
 ## ROMs (not included)
